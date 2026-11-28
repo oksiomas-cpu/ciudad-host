@@ -332,11 +332,11 @@ export function hostView(g, inputs) {
 }
 
 // Вопрос в круге: говорящий выбирает, кого спросить. Ответившие погашены,
-// пока есть непогашенные. Фантом вопросов не задаёт, но вопросы получает
-// (решение Оксаны 28.11: фантом играет как все, только не задаёт вопросов и не отмечает игроков).
+// пока есть непогашенные. Фантом говорит как все: задаёт и получает вопросы, может обвинять;
+// у него нет только кнопок, влияющих на игру (решение Оксаны 28.11, окончательное).
 export function askTargets(g, pid, inputs) {
   if (g.stage !== "circle" || g.circle < 2) return [];
-  if (g.order[g.speakerIdx] !== pid || isGhost(g, pid)) return [];
+  if (g.order[g.speakerIdx] !== pid) return [];
   const asks = askFor(g, inputs);
   const answered = Object.values(asks).map((a) => a.to);
   const others = g.players.map((p) => p.id).filter((x) => x !== pid);
