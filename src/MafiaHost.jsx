@@ -227,7 +227,7 @@ export default function MafiaHost({ onBack }) {
   } else if (h.stage === "roles") {
     now = <Block stripe={C.emerald}>
       <h2 style={h2}>Сейчас: Ранжир</h2>
-      <p style={pHint}>Роли разданы случайно и ушли на пульты: каждый видит только свою. Все роли — в столе ведущего выше.</p>
+      <p style={pHint}>Роли разданы случайно и ушли на пульты: каждый видит только свою. Все роли — в столе ведущего ниже.</p>
       <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("circle")}>▶ Круг 2 · «я не мафия»</Btn>
     </Block>;
   } else if (h.stage === "action" || h.stage === "revote") {
