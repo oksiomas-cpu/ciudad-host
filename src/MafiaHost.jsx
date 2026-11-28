@@ -165,7 +165,7 @@ export default function MafiaHost({ onBack }) {
     <Block stripe={C.raspberry}>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontSize: 13, color: C.inkSoft }}>Код игры — продиктуй или кинь в чат Zoom:</div>
-        <div style={{ fontSize: 44, fontWeight: 800, letterSpacing: 8, color: C.raspberry, margin: "4px 0" }}>{conn.code}</div>
+        <div style={{ fontSize: h.stage === "lobby" ? 44 : 26, fontWeight: 800, letterSpacing: 8, color: C.raspberry, margin: "4px 0" }}>{conn.code}</div>
         <div style={{ fontSize: 13, color: C.inkSoft }}>Игроки: пульт игрока → «живая игра» → этот код.</div>
       </div>
       {myPultLink && (
@@ -174,98 +174,101 @@ export default function MafiaHost({ onBack }) {
     </Block>
   );
 
-  // ---------- стол ведущего: роли и метки ----------
+  // ---------- что пришло каждому игроку (иконки на карточках) ----------
+  const last = h.history && h.history.length ? h.history[h.history.length - 1] : null;
+  const showLast = (h.stage === "result" || h.stage === "end") && last;
+  const incoming = {};
+  const add = (id, k, n = 1) => { if (!id) return; incoming[id] = incoming[id] || {}; incoming[id][k] = (incoming[id][k] || 0) + n; };
+  if (h.stage === "action" || h.stage === "revote") {
+    Object.keys(h.acts || {}).forEach((pid) => {
+      const a = h.acts[pid], r = h.roles[pid];
+      if (a.vote) add(a.vote, "vote");
+      if (r === "mafia") add(a.target, "shot");
+      if (r === "doctor") add(a.target, "protect");
+      if (r === "detective") add(a.target, "susp");
+      if (r === "civil") add(a.target, "guess");
+    });
+    Object.values(h.revotes || {}).forEach((t) => add(t, "revote"));
+  } else if (showLast) {
+    add(last.shot, "shot"); add(last.protect, "protect"); add(last.susp, "susp");
+    Object.values(last.votes || {}).forEach((t) => add(t, "vote"));
+    Object.values(last.guesses || {}).forEach((t) => add(t, "guess"));
+  } else if (h.stage === "circle") {
+    Object.keys(h.asks || {}).forEach((a) => add(h.asks[a].to, "ask"));
+  }
+  const gained = {};
+  if (showLast) {
+    Object.keys(last.dB || {}).forEach((id) => { gained[id] = { ...(gained[id] || {}), B: last.dB[id] }; });
+    Object.keys(last.dP || {}).forEach((id) => { gained[id] = { ...(gained[id] || {}), P: last.dP[id] }; });
+  }
+  const justOut = showLast ? (last.eliminated || []) : [];
+  const speaker = h.stage === "circle" && !h.circleDone ? h.order[h.speakerIdx] : null;
+
   const table = (
     <Block stripe={C.gold}>
-      <h2 style={h2}>🃏 Стол ведущего — видишь только ты</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: "6px 12px", alignItems: "center", marginTop: 8, fontSize: 15 }}>
-        <span style={th}>Игрок</span><span style={th}>Роль</span><span style={{ ...th, textAlign: "center" }}>💥</span><span style={{ ...th, textAlign: "center" }}>🔍</span>
-        {pl.map((p) => {
-          const r = h.roles && h.roles[p.id];
-          return (
-            <React.Fragment key={p.id}>
-              <span style={{ fontWeight: 700, color: ghost(p.id) ? C.ghost : C.ink }}>
-                {ghost(p.id) ? "👻 " : ""}{p.name}
-                {h.stage === "lobby" && <button onClick={() => cmd("kick", { playerId: p.id })} title="Убрать" style={{ background: "none", border: "none", color: C.inkSoft, cursor: "pointer", marginLeft: 6 }}>✕</button>}
-              </span>
-              <span style={{ color: r ? ROLE[r].color : C.inkSoft, fontWeight: r ? 700 : 400 }}>{r ? `${ROLE[r].icon} ${ROLE[r].name}` : "— после Ранжира"}</span>
-              <span style={{ textAlign: "center", fontWeight: 700 }}>{dealt ? h.B[p.id] : "·"}</span>
-              <span style={{ textAlign: "center", fontWeight: 700 }}>{dealt ? h.P[p.id] : "·"}</span>
-            </React.Fragment>
-          );
-        })}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+        <h2 style={h2}>🃏 Стол ведущего</h2>
+        <span style={{ fontSize: 12, color: C.inkSoft }}>видишь только ты</span>
       </div>
-      <p style={{ ...pHint, marginTop: 10 }}>💥 — выстрелы мафии. 🔍 — подозрения: детектива и города (большинство голосов). Выбывает: 💥 ≥ 1 и 💥 + 🔍 ≥ 3. Мафия поймана: 🔍 у мафии = 3.</p>
-      {h.stage === "lobby" && <p style={pHint}>Вошли {pl.length}/7.</p>}
+      <Legend />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 10, marginTop: 10 }}>
+        {pl.map((p) => (
+          <PlayerCard key={p.id} name={p.name} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
+            B={dealt ? h.B[p.id] : 0} P={dealt ? h.P[p.id] : 0} dealt={dealt}
+            speaking={speaker === p.id} queueNo={h.stage === "circle" ? h.order.indexOf(p.id) + 1 : null}
+            pending={(h.stage === "action" || h.stage === "revote") ? (h.pending.includes(p.id) ? "wait" : (h.alive.includes(p.id) ? "done" : null)) : null}
+            incoming={incoming[p.id]} gained={gained[p.id]} out={justOut.includes(p.id)}
+            candidate={h.stage === "revote" && h.revote.candidates.includes(p.id)}
+            onKick={h.stage === "lobby" ? () => cmd("kick", { playerId: p.id }) : null} />
+        ))}
+      </div>
     </Block>
   );
 
-  // ---------- что делать сейчас ----------
+  // ---------- что делать сейчас (одна кнопка) ----------
   let now = null;
+  const NowBox = ({ icon, title, children }) => (
+    <Block stripe={C.emerald}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ fontSize: 40 }}>{icon}</div>
+        <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>{title}</div>
+      </div>
+      {errBox}
+      {children}
+    </Block>
+  );
   if (h.stage === "lobby") {
     const n = pl.length;
-    now = <Block stripe={C.emerald}>
-      <h2 style={h2}>Сейчас: лобби</h2>
-      <p style={pHint}>Ждём игроков. Начать можно при 3, 5 или 7.</p>
-      {errBox}
-      <Btn bg={C.emerald} disabled={busy || ![3, 5, 7].includes(n)} onClick={() => cmd("start")}>{[3, 5, 7].includes(n) ? "▶ Круг 1 · визитки" : `Вошли ${n} — нужно 3, 5 или 7`}</Btn>
-    </Block>;
+    now = <NowBox icon="🚪" title={`Лобби · вошли ${n}`}>
+      <Btn bg={C.emerald} disabled={busy || ![3, 5, 7].includes(n)} onClick={() => cmd("start")}>{[3, 5, 7].includes(n) ? "▶ Круг 1 · визитки" : "Нужно 3, 5 или 7"}</Btn>
+    </NowBox>;
   } else if (h.stage === "circle") {
-    const sp = h.order[h.speakerIdx];
-    now = <Block stripe={C.emerald}>
-      <h2 style={h2}>Сейчас: круг {h.circle}{h.circle === 1 ? " · визитки (ролей ещё нет)" : h.circle === 2 ? " · «я не мафия, потому что…»" : " · вопросы"}</h2>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-        {h.order.map((id, i) => <span key={id} style={{ padding: "5px 10px", borderRadius: 20, fontSize: 14, background: i === h.speakerIdx ? C.raspberry : i < h.speakerIdx ? C.creamDeep : "#fff", color: i === h.speakerIdx ? "#fff" : i < h.speakerIdx ? C.inkSoft : C.ink, border: `1px solid ${C.line}` }}>{i + 1}. {ghost(id) ? "👻 " : ""}{nm(id)}</span>)}
-      </div>
-      <div style={{ marginTop: 10, fontSize: 18, fontWeight: 700 }}>{h.circleDone ? "Все выступили." : `🎤 Говорит: ${nm(sp)}${h.roles[sp] ? ` (${ROLE[h.roles[sp]].name})` : ""}`}</div>
-      {Object.keys(h.asks).length > 0 && <div style={{ marginTop: 8 }}>{Object.keys(h.asks).map((a) => <div key={a} style={{ fontSize: 14.5 }}>❓ {nm(a)} → {nm(h.asks[a].to)}{h.asks[a].text ? `: ${h.asks[a].text}` : " (устно)"}</div>)}</div>}
-      {errBox}
+    now = <NowBox icon={h.circleDone ? "✅" : "🎤"} title={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(speaker)}`}>
       {!h.circleDone && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("next")}>Следующий ▶</Btn>}
       {h.circleDone && h.circle === 1 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("deal")}>🎲 Ранжир — раздать роли</Btn>}
-      {h.circleDone && h.circle >= 2 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("act_start")}>▶ Действие {h.actionNo + 1}: все опускают глаза в пульт</Btn>}
-    </Block>;
+      {h.circleDone && h.circle >= 2 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("act_start")}>👁 Действие {h.actionNo + 1} — глаза в пульт</Btn>}
+    </NowBox>;
   } else if (h.stage === "roles") {
-    now = <Block stripe={C.emerald}>
-      <h2 style={h2}>Сейчас: Ранжир</h2>
-      <p style={pHint}>Роли разданы случайно и ушли на пульты: каждый видит только свою. Все роли — в столе ведущего ниже.</p>
+    now = <NowBox icon="🎲" title="Роли разданы">
       <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("circle")}>▶ Круг 2 · «я не мафия»</Btn>
-    </Block>;
+    </NowBox>;
   } else if (h.stage === "action" || h.stage === "revote") {
     const live = h.alive, done = live.length - h.pending.length;
-    now = <Block stripe={C.emerald}>
-      <h2 style={h2}>{h.stage === "action" ? `Сейчас: действие ${h.actionNo}` : "Сейчас: переголосование"} · нажали {done} из {live.length}</h2>
-      {h.stage === "action" && h.actionNo === 1 && <p style={pHint}>В первом действии голосования нет — только тайные ходы.</p>}
-      {h.stage === "revote" && <p style={pHint}>Поровну голосов у: <b>{h.revote.candidates.map(nm).join(", ")}</b>. Каждый говорит одну фразу в свою защиту, потом все переголосовывают только между ними.</p>}
-      <div style={{ marginTop: 8 }}>
-        {live.map((id) => {
-          const a = h.acts[id], r = h.roles[id];
-          const verb = r === "mafia" ? "стреляет в" : r === "doctor" ? "защищает" : r === "detective" ? "подозревает" : "считает мафией";
-          return <div key={id} style={{ padding: "4px 0", fontSize: 15 }}>
-            {h.pending.includes(id) ? "⏳" : "✅"} <b>{nm(id)}</b> <span style={{ color: ROLE[r].color }}>{ROLE[r].icon}</span>
-            {a && <span style={{ color: C.inkSoft }}> · {a.vote ? `голос → ${nm(a.vote)} · ` : ""}{verb} {nm(a.target)}</span>}
-            {h.stage === "revote" && h.revotes[id] && <span style={{ color: C.inkSoft }}> · переголос → {nm(h.revotes[id])}</span>}
-          </div>;
-        })}
-      </div>
-      {errBox}
+    now = <NowBox icon={h.stage === "action" ? "👁" : "⚖️"} title={<>{h.stage === "action" ? `Действие ${h.actionNo}` : `Переголосование: ${h.revote.candidates.map(nm).join(" / ")}`}<div style={{ fontSize: 30, marginTop: 4 }}>✅ {done} / {live.length}</div></>}>
       <Btn bg={C.emerald} disabled={busy || h.pending.length > 0} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote")}>Подсчитать итог</Btn>
-      <Btn bg="#fff" color={C.ink} style={{ border: `1.5px solid ${C.line}` }} disabled={busy} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote", { force: true })}>Закрыть принудительно (обрыв связи)</Btn>
-    </Block>;
+      <Btn bg="#fff" color={C.ink} style={{ border: `1.5px solid ${C.line}`, fontSize: 14 }} disabled={busy} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote", { force: true })}>Закрыть принудительно (обрыв связи)</Btn>
+    </NowBox>;
   } else if (h.stage === "result" || h.stage === "end") {
-    const last = h.history[h.history.length - 1];
     now = <>
-      {h.stage === "end" && <Block stripe={C.raspberry}><div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>{h.end.winner === "mafia" ? "🔫 Победила мафия" : "🏙 Победил город"}</div><p style={{ ...pHint, textAlign: "center" }}>{h.end.reason}. Всем на пультах открылись роли и вся история.</p></Block>}
-      <Block stripe={C.emerald}>
-        <h2 style={h2}>📣 Объяви всем</h2>
-        <div style={{ fontSize: 17, lineHeight: 1.6 }}>
-          {!h.result.voteHeld ? "Голосования не было." : h.result.cityChoice ? <>Город выбрал: <b>{nm(h.result.cityChoice)}</b></> : "Большинства нет — метки города нет."}
-          {h.result.eliminated.map((e) => <div key={e.id}>👻 Выбывает <b>{e.name}</b> — {ROLE[e.role].name}. Теперь фантом: говорит, но не отмечает.</div>)}
-          {!h.result.eliminated.length && <div>Никто не выбыл.</div>}
+      {h.stage === "end" && <Block stripe={C.raspberry}><div style={{ textAlign: "center", fontSize: 44 }}>{h.end.winner === "mafia" ? "🔫" : "🏙"}</div><div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>{h.end.winner === "mafia" ? "Победила мафия" : "Победил город"}</div></Block>}
+      <NowBox icon="📣" title="Объяви всем">
+        <div style={{ fontSize: 22, lineHeight: 1.5, marginTop: 8 }}>
+          <div>🗳 {!h.result.voteHeld ? "—" : h.result.cityChoice ? <b>{nm(h.result.cityChoice)}</b> : "нет большинства"}</div>
+          {h.result.eliminated.map((e) => <div key={e.id}>👻 <b>{e.name}</b> {ROLE[e.role].icon} {ROLE[e.role].name}</div>)}
         </div>
-        {last && <p style={{ ...pHint, marginTop: 8 }}>Только для тебя: 🩺 защита — {last.protect ? nm(last.protect) : "—"} · 🔫 выстрел — {last.shot ? nm(last.shot) : "—"} · 🔍 детектив — {last.susp ? nm(last.susp) : "—"}</p>}
         {h.stage === "result" && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("circle")}>▶ Круг {h.circle + 1} · вопросы</Btn>}
         {h.stage === "end" && <Btn bg={C.raspberry} onClick={reset}>Новая партия</Btn>}
-      </Block>
+      </NowBox>
     </>;
   }
 
@@ -296,3 +299,79 @@ export default function MafiaHost({ onBack }) {
 }
 
 const th = { fontSize: 12, color: C.goldDeep, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" };
+
+// ---------- иконки меток (картинки позже нарисуем — меняются здесь) ----------
+const MARK = {
+  shot: { icon: "🔫", label: "выстрел", color: C.raspberry },
+  protect: { icon: "🛡", label: "защита", color: C.emerald },
+  susp: { icon: "🔍", label: "подозрение", color: C.goldDeep },
+  vote: { icon: "🗳", label: "голос города", color: C.ink },
+  revote: { icon: "⚖️", label: "переголос", color: C.ink },
+  guess: { icon: "❓", label: "догадка мирного", color: C.inkSoft },
+  ask: { icon: "💬", label: "вопрос", color: C.inkSoft },
+};
+
+function Legend() {
+  const it = (icon, label) => <span key={label} style={{ whiteSpace: "nowrap" }}><span style={{ fontSize: 17 }}>{icon}</span> {label}</span>;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", fontSize: 12.5, color: C.inkSoft, marginTop: 6 }}>
+      {it("💥", "рана")}{it("🔍", "подозрение")}{it("🔫", "выстрел")}{it("🛡", "защита")}{it("🗳", "голос")}{it("❓", "догадка")}{it("👻", "фантом")}
+    </div>
+  );
+}
+
+// Шкала до выбывания: 3 ячейки, заполняются 💥 и 🔍
+function Pips({ B, P, mafia }) {
+  const cells = [];
+  for (let i = 0; i < B; i++) cells.push("💥");
+  for (let i = 0; i < P; i++) cells.push("🔍");
+  while (cells.length < 3) cells.push(null);
+  return (
+    <div style={{ display: "flex", gap: 4, justifyContent: "center", margin: "6px 0 2px" }} title={mafia ? "мафию ловят тремя 🔍" : "выбывает: 💥 и всего 3"}>
+      {cells.map((c, i) => (
+        <span key={i} style={{ width: 30, height: 30, borderRadius: 8, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, background: c ? (c === "💥" ? "#FBE3E9" : "#FFF3D6") : C.cream, border: `1.5px ${c ? "solid" : "dashed"} ${c ? (c === "💥" ? C.raspberry : C.gold) : C.line}` }}>{c || ""}</span>
+      ))}
+    </div>
+  );
+}
+
+function PlayerCard({ name, role, ghost, B, P, dealt, speaking, queueNo, pending, incoming, gained, out, candidate, onKick }) {
+  const R = role ? ROLE[role] : null;
+  const band = ghost ? C.ghost : R ? R.color : C.line;
+  return (
+    <div style={{
+      position: "relative", background: ghost ? "#F1F1F4" : "#fff", borderRadius: 14, overflow: "hidden",
+      border: `${speaking || candidate || out ? 3 : 1.5}px solid ${out ? C.ghost : speaking ? C.raspberry : candidate ? C.gold : C.line}`,
+      boxShadow: speaking ? "0 0 0 4px rgba(168,27,62,0.15)" : "0 2px 8px rgba(61,43,31,0.06)", opacity: ghost && !out ? 0.75 : 1,
+    }}>
+      <div style={{ height: 8, background: band }} />
+      <div style={{ padding: "8px 10px 10px", textAlign: "center" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 22 }}>
+          <span style={{ fontSize: 13, color: C.inkSoft, fontWeight: 700 }}>{queueNo ? `#${queueNo}` : ""}</span>
+          <span style={{ fontSize: 20 }}>{speaking ? "🎤" : pending === "done" ? "✅" : pending === "wait" ? "⏳" : ""}</span>
+          {onKick && <button onClick={onKick} title="Убрать" style={{ background: "none", border: "none", color: C.inkSoft, cursor: "pointer", fontSize: 15 }}>✕</button>}
+        </div>
+        <div style={{ fontSize: 44, lineHeight: 1.1 }}>{ghost ? "👻" : R ? R.icon : "🎭"}</div>
+        <div style={{ fontSize: 17, fontWeight: 800, color: ghost ? C.ghost : C.ink, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
+        {R && <div style={{ fontSize: 12, fontWeight: 700, color: band, letterSpacing: 0.5, textTransform: "uppercase" }}>{R.name}</div>}
+        {dealt && <Pips B={B} P={P} mafia={role === "mafia"} />}
+        {(gained && (gained.B || gained.P)) || out ? (
+          <div style={{ marginTop: 4, fontSize: 16, fontWeight: 800 }}>
+            {gained && gained.B ? <span style={{ color: C.raspberry }}>+💥 </span> : null}
+            {gained && gained.P ? <span style={{ color: C.goldDeep }}>+{gained.P > 1 ? gained.P : ""}🔍 </span> : null}
+            {out ? <span style={{ color: C.ghost }}>👻 выбыл</span> : null}
+          </div>
+        ) : null}
+        {incoming && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, justifyContent: "center", marginTop: 6 }}>
+            {Object.keys(MARK).filter((k) => incoming[k]).map((k) => (
+              <span key={k} title={MARK[k].label} style={{ fontSize: 15, padding: "2px 7px", borderRadius: 12, background: C.cream, border: `1px solid ${C.line}`, fontWeight: 700, color: MARK[k].color }}>
+                {MARK[k].icon}{incoming[k] > 1 ? `×${incoming[k]}` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
