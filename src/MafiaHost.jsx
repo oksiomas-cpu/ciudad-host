@@ -17,7 +17,7 @@ const SERIF = "Georgia, 'Iowan Old Style', 'Times New Roman', serif";
 const ROLE = {
   mafia: { name: "Мафия", icon: "🔫", color: C.raspberry },
   doctor: { name: "Доктор", icon: "🩺", color: C.emerald },
-  detective: { name: "Детектив", icon: "🔍", color: C.goldDeep },
+  detective: { name: "Детектив", icon: "🕵️", color: C.goldDeep },
   civil: { name: "Мирный", icon: "🏠", color: C.inkSoft },
 };
 // Сайт пульта игрока (для пробной партии: «открыть мой пульт игрока»). Для проверки можно подменить ?player=...
@@ -278,8 +278,8 @@ export default function MafiaHost({ onBack }) {
       {h.history.map((x) => (
         <div key={x.n} style={{ padding: "8px 0", borderBottom: `1px dashed ${C.line}`, fontSize: 14.5, lineHeight: 1.5 }}>
           <b>Действие {x.n}</b> (после круга {x.circle})<br />
-          🩺 {x.protect ? nm(x.protect) : "—"} · 🔫 {x.shot ? nm(x.shot) : "—"} · 🔍 {x.susp ? nm(x.susp) : "—"} · 🗳 {x.cityChoice ? nm(x.cityChoice) : (Object.keys(x.votes || {}).length ? "нет большинства" : "без голосования")}
-          {x.guesses && Object.keys(x.guesses).length > 0 && <><br />🏠 догадки мирных: {Object.keys(x.guesses).map((id) => `${nm(id)} → ${nm(x.guesses[id])}`).join(", ")}</>}
+          🛡 {x.protect ? nm(x.protect) : "—"} · 🎯 {x.shot ? nm(x.shot) : "—"} · 🔍 {x.susp ? nm(x.susp) : "—"} · 🗳 {x.cityChoice ? nm(x.cityChoice) : (Object.keys(x.votes || {}).length ? "нет большинства" : "без голосования")}
+          {x.guesses && Object.keys(x.guesses).length > 0 && <><br />❓ догадки мирных: {Object.keys(x.guesses).map((id) => `${nm(id)} → ${nm(x.guesses[id])}`).join(", ")}</>}
           {x.eliminated.length > 0 && <><br />👻 выбыл: {x.eliminated.map(nm).join(", ")}</>}
         </div>
       ))}
@@ -302,7 +302,7 @@ const th = { fontSize: 12, color: C.goldDeep, fontWeight: 700, letterSpacing: 0.
 
 // ---------- иконки меток (картинки позже нарисуем — меняются здесь) ----------
 const MARK = {
-  shot: { icon: "🔫", label: "выстрел", color: C.raspberry },
+  shot: { icon: "🎯", label: "выстрел", color: C.raspberry },
   protect: { icon: "🛡", label: "защита", color: C.emerald },
   susp: { icon: "🔍", label: "подозрение", color: C.goldDeep },
   vote: { icon: "🗳", label: "голос города", color: C.ink },
@@ -315,7 +315,7 @@ function Legend() {
   const it = (icon, label) => <span key={label} style={{ whiteSpace: "nowrap" }}><span style={{ fontSize: 17 }}>{icon}</span> {label}</span>;
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", fontSize: 12.5, color: C.inkSoft, marginTop: 6 }}>
-      {it("💥", "рана")}{it("🔍", "подозрение")}{it("🔫", "выстрел")}{it("🛡", "защита")}{it("🗳", "голос")}{it("❓", "догадка")}{it("👻", "фантом")}
+      {it("💥", "рана")}{it("🔍", "подозрение")}{it("🎯", "выстрел")}{it("🛡", "защита")}{it("🗳", "голос")}{it("❓", "догадка")}{it("👻", "фантом")}
     </div>
   );
 }
