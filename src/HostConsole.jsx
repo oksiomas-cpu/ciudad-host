@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import MafiaHost from "./MafiaHost";
 import {
   QUESTIONS3, CATS3, TARGETS3, verbByKey3, fullAnswer3, BANK_NOTES3,
 } from "./game3Data.js";
@@ -428,6 +429,7 @@ function chime() {
 
 export default function HostConsole() {
   const [phase, setPhase] = useState("setup"); // setup | game | final
+  const [mafiaMode, setMafiaMode] = useState(() => { try { return localStorage.getItem("host_mode_v1") === "mafia"; } catch (e) { return false; } }); // картридж «Мафия»
   const [pack, setPack] = useState(null); // выбранная игра (картридж); null → экран выбора
   const TERMS = pack
     ? { pool: pack.pool, sing: pack.sing, acc: pack.acc, min: pack.min }
@@ -819,7 +821,8 @@ export default function HostConsole() {
   const maxw = { maxWidth: 560, margin: "0 auto" };
 
   // ---------- ВЫБОР ИГРЫ (картридж) ----------
-  if (!pack) return <GamePicker onPick={(p) => setPack(p)} />;
+  if (mafiaMode) return <MafiaHost onBack={() => { setMafiaMode(false); try { localStorage.removeItem("host_mode_v1"); } catch (e) {} }} />;
+  if (!pack) return <GamePicker onPick={(p) => setPack(p)} onMafia={() => { setMafiaMode(true); try { localStorage.setItem("host_mode_v1", "mafia"); } catch (e) {} }} />;
 
   // ---------- SETUP / Блок 0 ----------
   if (phase === "setup") {
@@ -1426,7 +1429,7 @@ function Footer({ onReset }) {
     </div>
   );
 }
-function GamePicker({ onPick }) {
+function GamePicker({ onPick, onMafia }) {
   const wrapP = {
     minHeight: "100vh", background: `radial-gradient(120% 80% at 50% 0%, ${C.cream} 0%, ${C.creamDeep} 100%)`,
     fontFamily: SERIF, color: C.ink, padding: "18px 14px 60px", boxSizing: "border-box",
@@ -1462,6 +1465,20 @@ function GamePicker({ onPick }) {
       {card(PACKS.cap2, C.raspberry)}
       {card(PACKS.cap3, C.emerald)}
       {card(PACKS.cap4, C.goldDeep)}
+      <div onClick={onMafia} style={{
+        background: C.card, borderRadius: 16, border: `2px solid ${C.raspberryDeep}`,
+        boxShadow: "0 4px 16px rgba(61,43,31,0.10)", marginBottom: 16, cursor: "pointer",
+        display: "flex", overflow: "hidden",
+      }}>
+        <div style={{ width: 9, background: C.raspberryDeep, flexShrink: 0 }} />
+        <div style={{ padding: "18px 20px", flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 32, marginBottom: 6 }}>🎭</div>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1px", color: C.raspberryDeep, textTransform: "uppercase", marginBottom: 3 }}>Juego de rol · тайные роли</div>
+          <div style={{ fontSize: 21, fontWeight: 800, color: C.ink, fontFamily: SERIF, lineHeight: 1.2, marginBottom: 6 }}>Мафия</div>
+          <div style={{ fontSize: 14, color: C.inkSoft, lineHeight: 1.55 }}>Мафия, доктор, детектив и мирные. Круги выступлений и вопросов, тайные ходы на пульте, подсчёт меток.</div>
+          <div style={{ fontSize: 12, color: C.goldDeep, fontWeight: 600, marginTop: 12, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>3, 5 или 7 игроков · есть пробная партия с ботами</div>
+        </div>
+      </div>
       <div style={{ fontSize: 12, color: C.goldDeep, textAlign: "center", marginTop: 8 }}>La Ciudad de los Sentidos 🍬</div>
     </div></div>
   );
