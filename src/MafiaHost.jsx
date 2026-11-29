@@ -28,6 +28,10 @@ const PLAYER_SITE = (() => {
 })();
 const KEY = "mafia_host_v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
+const playerName = (player) => {
+  const name = player?.name || "?";
+  return player?.id?.startsWith("bot_") ? name.replace(/ 🤖$/, "") : name;
+};
 const save = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) { /* ничего */ } };
 async function api(payload) {
   try {
@@ -152,7 +156,7 @@ export default function MafiaHost({ onBack }) {
   if (!h) return <div className="mf-page mf-host"><div className="mf-wrap">{header}<Block stripe={C.gold}>Загружаю комнату {conn.code}…</Block></div></div>;
 
   const pl = h.stage === "lobby" ? lobby : h.players;
-  const nm = (id) => (pl.find((p) => p.id === id) || {}).name || "?";
+  const nm = (id) => playerName(pl.find((p) => p.id === id));
   const ghost = (id) => (h.ghosts || []).includes(id);
   const dealt = Object.keys(h.roles || {}).length > 0;
   const errBox = err ? <p style={{ ...pHint, color: C.raspberry }}>{err}</p> : null;
@@ -211,7 +215,7 @@ export default function MafiaHost({ onBack }) {
       <Legend />
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
-          <PlayerCard key={p.id} seat={seat} name={p.name} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
+          <PlayerCard key={p.id} seat={seat} name={playerName(p)} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
             B={dealt ? h.B[p.id] : 0} P={dealt ? h.P[p.id] : 0} dealt={dealt}
             speaking={speaker === p.id} queueNo={h.stage === "circle" ? h.order.indexOf(p.id) + 1 : null}
             pending={(h.stage === "action" || h.stage === "revote") ? (h.pending.includes(p.id) ? "wait" : (h.alive.includes(p.id) ? "done" : null)) : null}
@@ -264,7 +268,7 @@ export default function MafiaHost({ onBack }) {
       <NowBox icon="📣" title="Объяви всем">
         <div style={{ fontSize: 22, lineHeight: 1.5, marginTop: 8 }}>
           <div><Art name="mark-vote" /> {!h.result.voteHeld ? "—" : h.result.cityChoice ? <b>{nm(h.result.cityChoice)}</b> : "нет большинства"}</div>
-          {h.result.eliminated.map((e) => <div key={e.id}><Art name="role-ghost" /> <b>{e.name}</b> <Art name={`role-${e.role}`} /> {ROLE[e.role].name}</div>)}
+          {h.result.eliminated.map((e) => <div key={e.id}><Art name="role-ghost" /> <b>{playerName(e)}</b> <Art name={`role-${e.role}`} /> {ROLE[e.role].name}</div>)}
         </div>
         {h.stage === "result" && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("circle")}>▶ Круг {h.circle + 1} · вопросы</Btn>}
         {h.stage === "end" && <Btn bg={C.raspberry} onClick={reset}>Новая партия</Btn>}
