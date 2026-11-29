@@ -283,6 +283,9 @@ export function playerView(g, pid, inputs) {
       // только факт, без источника; защита не показывается
       shotLast: !!(last && last.dB[pid] && g.stage === "result"),
       suspectedLast: !!(last && last.dP[pid] && g.stage === "result"),
+      // личный знак «В тебя стреляли — доктор спас» (решение Оксаны 28.11): счёт не меняется,
+      // кто спас и спасал ли от подозрения — не показывается
+      savedLast: !!(last && last.shot === pid && last.protect === pid && g.stage === "result"),
     };
     if (g.stage === "action" && g.roles[pid] && !isGhost(g, pid)) {
       view.voteTargets = voteOpen(g) ? voteTargets(g, pid) : [];
