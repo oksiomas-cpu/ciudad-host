@@ -5,7 +5,7 @@
 //   mafia:{code}:pl    — хеш игроков в лобби: id → {id, name, key}
 //   mafia:{code}:in    — хеш нажатий игроков (атомарно по полю, без потерь
 //                        при одновременных нажатиях):
-//                        act:{n}:{pid} · rv:{n}:{pid} · gh:{n}:{pid} · ask:{круг}:{pid}
+//                        act:{n}:{pid} · rv:{n}:{pid} · gh:{n}:{pid} · ask:{круг}:{pid} · portrait:{pid}
 // Ведущий — по hostKey, игрок — по своему личному key (публичный id ключом не является).
 // Логика — api/_mafiaEngine.js.
 // ЕДИНЫЙ ФАЙЛ: копии api/mafia.js и api/_mafiaEngine.js живут в ДВУХ репо
@@ -58,6 +58,17 @@ async function putInput(code, field, value) {
   await cmd(["HSET", `${K(code)}:in`, field, JSON.stringify(value)]);
   await cmd(["EXPIRE", `${K(code)}:in`, String(TTL)]);
 }
+const isPortraitGender = (value) => value === "f" || value === "m";
+
+function withPortraits(players, game, inputs) {
+  return players.map((player) => {
+    const selected = inputs[`portrait:${player.id}`];
+    // Ранее созданные пробные партии пульта ведущего.
+    const demoDefault = game.demo && player.name === "Оксана" && !isBot(player.id) ? "f" : undefined;
+    return { ...player, portraitGender: isPortraitGender(selected) ? selected : demoDefault };
+  });
+}
+
 // ---------- пробная партия: ты + боты ----------
 const BOT_NAMES = ["Ana", "Luis", "Carmen", "Diego", "Sofía", "Javier"];
 const isBot = (pid) => String(pid).startsWith("bot_");
@@ -169,8 +180,9 @@ export default async function handler(req, res) {
         await setGame(g);
         if (await botFill(g, inputs)) inputs = await getInputs(code);
       }
-      const players = g.stage === "lobby" ? (await getPlayers(code)).map(({ id, name }) => ({ id, name })) : g.players;
-      return res.status(200).json({ ok: r.ok, error: r.error, host: M.hostView(g, inputs), players });
+      const roster = g.stage === "lobby" ? (await getPlayers(code)).map(({ id, name }) => ({ id, name })) : g.players;
+      const players = withPortraits(roster, g, inputs);
+      return res.status(200).json({ ok: r.ok, error: r.error, host: { ...M.hostView(g, inputs), players }, players });
     }
 
     // ---------- игрок ----------
@@ -198,10 +210,15 @@ export default async function handler(req, res) {
     } else if (action !== "state") r = { ok: false, error: "Неизвестное действие" };
 
     const inputs = await getInputs(code);
+    if (action === "state" && isPortraitGender(body.portraitGender) && inputs[`portrait:${pid}`] !== body.portraitGender) {
+      await putInput(code, `portrait:${pid}`, body.portraitGender);
+      inputs[`portrait:${pid}`] = body.portraitGender;
+    }
     let view;
     if (g.stage === "lobby") {
       view = { code: g.code, stage: "lobby", players: list.map(({ id, name }) => ({ id, name })), me: { id: pid, name: me.name } };
     } else view = M.playerView(g, pid, inputs);
+    view.players = withPortraits(view.players, g, inputs);
     return res.status(200).json({ ok: r.ok, error: r.error, view });
   } catch (e) {
     return res.status(200).json({ ok: false, error: "Сбой сервера: " + e.message });
