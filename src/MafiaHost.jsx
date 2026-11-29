@@ -5,7 +5,7 @@
 // Сервер: api/mafia.js + api/_mafiaEngine.js (такие же копии в symulador_jugadores).
 // ============================================================
 import React, { useEffect, useState } from "react";
-import { Art, Avatar, Marks } from "./mafia-ui.jsx";
+import { Art, Avatar, Marks, playerIdentity } from "./mafia-ui.jsx";
 
 const C = {
   cream: "#edf5ee", creamDeep: "#e0eee3", card: "#FFFFFF",
@@ -215,7 +215,7 @@ export default function MafiaHost({ onBack }) {
       <Legend />
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
-          <PlayerCard key={p.id} seat={seat} name={playerName(p)} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
+          <PlayerCard key={p.id} identity={playerIdentity(p, seat)} name={playerName(p)} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
             B={dealt ? h.B[p.id] : 0} P={dealt ? h.P[p.id] : 0} dealt={dealt}
             speaking={speaker === p.id} queueNo={h.stage === "circle" ? h.order.indexOf(p.id) + 1 : null}
             pending={(h.stage === "action" || h.stage === "revote") ? (h.pending.includes(p.id) ? "wait" : (h.alive.includes(p.id) ? "done" : null)) : null}
@@ -246,7 +246,7 @@ export default function MafiaHost({ onBack }) {
     </NowBox>;
   } else if (h.stage === "circle") {
     const speakerSeat = pl.findIndex((player) => player.id === speaker);
-    now = <NowBox icon={h.circleDone ? "✅" : speakerSeat >= 0 ? <Avatar seat={speakerSeat} ghost={ghost(speaker)} /> : null}
+    now = <NowBox icon={h.circleDone ? "✅" : speakerSeat >= 0 ? <Avatar identity={playerIdentity(pl[speakerSeat], speakerSeat)} ghost={ghost(speaker)} /> : null}
       title={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(speaker)}`}>
       {!h.circleDone && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("next")}>Следующий ▶</Btn>}
       {h.circleDone && h.circle === 1 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("deal")}>🎲 Ранжир — раздать роли</Btn>}
@@ -320,7 +320,7 @@ function Legend() {
   return <div className="mf-legend">{entries.map(([icon, label]) => <span key={label}><Art name={icon} size={20} /> {label}</span>)}</div>;
 }
 
-function PlayerCard({ seat, name, role, ghost, B, P, dealt, speaking, queueNo, pending, incoming, gained, out, candidate, onKick }) {
+function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueNo, pending, incoming, gained, out, candidate, onKick }) {
   const R = role ? ROLE[role] : null;
   return (
     <div className={`mf-host-seat${speaking ? " is-speaking" : ""}${ghost ? " is-ghost" : ""}${candidate ? " is-candidate" : ""}`}>
@@ -330,7 +330,7 @@ function PlayerCard({ seat, name, role, ghost, B, P, dealt, speaking, queueNo, p
           {onKick && <button onClick={onKick} aria-label={`Убрать игрока: ${name}`}>✕</button>}
         </div>
         <div className="mf-host-portrait">
-          <Avatar seat={seat} ghost={ghost} />
+          <Avatar identity={identity} ghost={ghost} />
           {R && <Art name={`role-${role}`} size={34} />}
         </div>
         <div className="mf-host-name">{name}</div>
