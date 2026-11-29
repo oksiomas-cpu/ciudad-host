@@ -235,9 +235,13 @@ function resolve(g, cityChoice, revoteVotes) {
     cityChoice, dB, dP, eliminated,
     after: { B: { ...g.B }, P: { ...g.P } },
   });
+  // число голосов против каждого — видят все (решение Оксаны 29.11); кто за кого — тайна
+  const count = (vs) => { const c = {}; Object.values(vs || {}).forEach((t) => { if (t) c[t] = (c[t] || 0) + 1; }); return c; };
   g.result = {
     n: g.actionNo,
     voteHeld: voteOpen(g),
+    voteCount: voteOpen(g) ? count(votes) : null,
+    revoteCount: revoteVotes ? count(revoteVotes) : null,
     tie: g.revote ? g.revote.candidates : null,
     cityChoice,
     eliminated: eliminated.map((pid) => ({ id: pid, name: nameOf(g, pid), role: g.roles[pid] })),
