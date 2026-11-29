@@ -228,7 +228,7 @@ export default function MafiaHost({ onBack }) {
   const NowBox = ({ icon, title, children }) => (
     <Block stripe={C.emerald}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ fontSize: 40 }}>{icon}</div>
+        {icon && <div style={{ fontSize: 40, flexShrink: 0 }}>{icon}</div>}
         <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>{title}</div>
       </div>
       {errBox}
@@ -241,7 +241,9 @@ export default function MafiaHost({ onBack }) {
       <Btn bg={C.emerald} disabled={busy || ![3, 5, 7].includes(n)} onClick={() => cmd("start")}>{[3, 5, 7].includes(n) ? "▶ Круг 1 · визитки" : "Нужно 3, 5 или 7"}</Btn>
     </NowBox>;
   } else if (h.stage === "circle") {
-    now = <NowBox icon={h.circleDone ? "✅" : "🎤"} title={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(speaker)}`}>
+    const speakerSeat = pl.findIndex((player) => player.id === speaker);
+    now = <NowBox icon={h.circleDone ? "✅" : speakerSeat >= 0 ? <Avatar seat={speakerSeat} ghost={ghost(speaker)} /> : null}
+      title={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(speaker)}`}>
       {!h.circleDone && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("next")}>Следующий ▶</Btn>}
       {h.circleDone && h.circle === 1 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("deal")}>🎲 Ранжир — раздать роли</Btn>}
       {h.circleDone && h.circle >= 2 && <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("act_start")}>👁 Действие {h.actionNo + 1} — глаза в пульт</Btn>}
