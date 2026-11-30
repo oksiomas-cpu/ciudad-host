@@ -265,6 +265,39 @@ function askFor(g, inputs) {
   return out; // asker → {to, qid}
 }
 
+// Общая история разговора (решение Оксаны 30.11): фразы, нажатые на пультах
+// (выступление, вопрос, ответ). Сказанное своими словами сюда не попадает —
+// нажимать не обязательно. Видят все игроки и ведущий.
+export function talkFor(g, inputs) {
+  const out = [];
+  Object.keys(inputs).forEach((k) => {
+    const p = k.split(":"), v = inputs[k];
+    if (!v || typeof v !== "object") return;
+    if (p[0] === "say") out.push({ kind: v.kind, circle: Number(p[1]), who: p[2], to: v.to || null, es: v.es, ru: v.ru || "", t: v.t || 0 });
+    if (p[0] === "ask" && v.text) out.push({ kind: "ask", circle: Number(p[1]), who: p[2], to: v.to, es: v.text, ru: v.ru || "", t: v.t || 0 });
+  });
+  return out.sort((a, b) => (a.circle - b.circle) || (a.t - b.t));
+}
+
+// Проверка нажатой фразы: выступление — только в свою очередь; ответ — только тому,
+// кого в этом круге спросили, и только спросившему.
+export function checkSay(g, pid, inputs, body) {
+  if (g.stage !== "circle") return { ok: false, error: "Сейчас не круг" };
+  const es = String(body.es || "").slice(0, 240).trim();
+  if (!es) return { ok: false, error: "Пустая фраза" };
+  const ru = String(body.ru || "").slice(0, 240);
+  const mine = Object.keys(inputs).filter((k) => k.startsWith(`say:${g.circle}:${pid}:`)).length;
+  if (mine >= 8) return { ok: false, error: "Хватит фраз на этот круг" };
+  if (body.kind === "answer") {
+    const asks = askFor(g, inputs);
+    const from = String(body.to || "");
+    if (!asks[from] || asks[from].to !== pid) return { ok: false, error: "Тебя сейчас не спрашивали" };
+    return { ok: true, value: { kind: "answer", to: from, es, ru, t: Date.now() } };
+  }
+  if (g.order[g.speakerIdx] !== pid) return { ok: false, error: "Сейчас не твоя очередь" };
+  return { ok: true, value: { kind: "speech", es, ru, t: Date.now() } };
+}
+
 export function playerView(g, pid, inputs) {
   const me = g.players.find((p) => p.id === pid);
   const base = {
@@ -274,9 +307,9 @@ export function playerView(g, pid, inputs) {
   };
   if (g.stage === "end") {
     return { ...base, me: me && { id: pid, name: me.name, role: g.roles[pid], ghost: isGhost(g, pid) },
-      end: g.end, roles: g.roles, B: g.B, P: g.P, history: g.history.map((h) => histPublic(g, h)), result: g.result };
+      end: g.end, roles: g.roles, B: g.B, P: g.P, history: g.history.map((h) => histPublic(g, h)), result: g.result, talk: talkFor(g, inputs) };
   }
-  const view = { ...base, result: g.result };
+  const view = { ...base, result: g.result, talk: talkFor(g, inputs) };
   if (me) {
     const last = g.history[g.history.length - 1];
     view.me = {
@@ -333,6 +366,7 @@ export function hostView(g, inputs) {
     pending: pending(g, inputs),
     acts, revotes: rv, ghostPressed: gh,
     asks: g.stage === "circle" ? askFor(g, inputs) : {},
+    talk: talkFor(g, inputs),
     circleDone: circleDone(g),
     mafiaNeeds: MAFIA_NEEDS[g.size] || null,
   };

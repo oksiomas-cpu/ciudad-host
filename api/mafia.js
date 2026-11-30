@@ -206,7 +206,11 @@ export default async function handler(req, res) {
       const inputs0 = await getInputs(code);
       const to = String(body.to || "");
       if (!M.askTargets(g, pid, inputs0).includes(to)) r = { ok: false, error: "Этого игрока сейчас спросить нельзя" };
-      else await putInput(code, `ask:${g.circle}:${pid}`, { to, qid: String(body.qid || "").slice(0, 40), text: String(body.text || "").slice(0, 200) });
+      else await putInput(code, `ask:${g.circle}:${pid}`, { to, qid: String(body.qid || "").slice(0, 40), text: String(body.text || "").slice(0, 200), ru: String(body.ru || "").slice(0, 200), t: Date.now() });
+    } else if (action === "say") {
+      const inputs0 = await getInputs(code);
+      r = M.checkSay(g, pid, inputs0, body);
+      if (r.ok) await putInput(code, `say:${g.circle}:${pid}:${r.value.t}`, r.value);
     } else if (action !== "state") r = { ok: false, error: "Неизвестное действие" };
 
     const inputs = await getInputs(code);
