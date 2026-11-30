@@ -323,6 +323,8 @@ export function playerView(g, pid, inputs) {
       // личный знак «В тебя стреляли — доктор спас» (решение Оксаны 28.11): счёт не меняется,
       // кто спас и спасал ли от подозрения — не показывается
       savedLast: !!(last && last.shot === pid && last.protect === pid && g.stage === "result"),
+      // «Тебя подозревали — доктор спас» (решение Оксаны 30.11: показывать — игрок видит всё, что случилось с ним)
+      suspSavedLast: !!(last && last.protect === pid && (last.susp === pid || last.cityChoice === pid) && g.stage === "result"),
     };
     if (g.stage === "action" && g.roles[pid] && !isGhost(g, pid)) {
       view.voteTargets = voteOpen(g) ? voteTargets(g, pid) : [];
