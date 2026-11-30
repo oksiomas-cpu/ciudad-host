@@ -276,6 +276,20 @@ export default function MafiaHost({ onBack }) {
     </>;
   }
 
+  // Разговор (30.11): фразы, нажатые на пультах игроков; новые сверху. Сказанное своими словами сюда не попадает.
+  const talk = h.talk && h.talk.length > 0 && (
+    <Block stripe={C.goldDeep}>
+      <h2 style={h2}>💬 Разговор · фразы с пультов ({h.talk.length})</h2>
+      <div style={{ fontSize: 13, color: C.inkSoft, marginBottom: 4 }}>Сказанное своими словами сюда не попадает.</div>
+      {[...h.talk].reverse().slice(0, 40).map((x, i) => (
+        <div key={i} style={{ padding: "5px 0", borderBottom: `1px dashed ${C.line}`, fontSize: 14.5 }}>
+          <b>{x.kind === "ask" ? `${nm(x.who)} → ${nm(x.to)}` : x.kind === "answer" ? `${nm(x.who)} отвечает ${nm(x.to)}` : nm(x.who)}</b>
+          <span style={{ color: C.inkSoft }}> · круг {x.circle}</span>: <span lang="es">{x.es}</span>
+        </div>
+      ))}
+    </Block>
+  );
+
   const history = h.history && h.history.length > 0 && (
     <Block stripe={C.inkSoft}>
       <h2 style={h2}>📜 История действий</h2>
@@ -296,6 +310,7 @@ export default function MafiaHost({ onBack }) {
       {roomBlock}
       {now}
       {table}
+      {talk}
       {history}
       {footer}
     </div></div>
