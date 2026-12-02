@@ -138,7 +138,7 @@ export default function MafiaHost({ onBack }) {
       {header}{stepper}
       <Block stripe={C.raspberry}>
         <h2 className="mf-label"><Art name="mark-question" /> Комната Zoom-игры</h2>
-        <p style={pHint}>Создай комнату — получишь код. Игроки вводят его в своём пульте игрока, как в других играх. Составы: 3, 4, 5, 6 или 7 игроков.</p>
+        <p style={pHint}>Создай комнату — получишь код. Игроки вводят его в своём пульте игрока, как в других играх. Составы: 3, 4, 5, 6 или 7 игроков (на 7 — две мафии).</p>
         <Btn bg={C.raspberry} disabled={busy} onClick={() => create(false)}>{busy ? "Создаю..." : "✦ Создать комнату"}</Btn>
         {err && <p style={{ ...pHint, color: C.raspberry }}>{err}</p>}
       </Block>
@@ -185,7 +185,8 @@ export default function MafiaHost({ onBack }) {
     Object.keys(h.acts || {}).forEach((pid) => {
       const a = h.acts[pid], r = h.roles[pid];
       if (a.vote) add(a.vote, "vote");
-      if (r === "mafia") add(a.target, "shot");
+      // две мафии: выстрел — у той, чья очередь; предложение напарницы видно строкой в «Сейчас»
+      if (r === "mafia" && (!h.mafiaShooter || h.mafiaShooter === pid)) add(a.target, "shot");
       if (r === "doctor") add(a.target, "protect");
       if (r === "detective") add(a.target, "susp");
       if (r === "civil") add(a.target, "guess");
@@ -270,6 +271,14 @@ export default function MafiaHost({ onBack }) {
   } else if (h.stage === "action" || h.stage === "revote") {
     const live = h.alive, done = live.length - h.pending.length;
     now = <NowBox icon={h.stage === "action" ? "👁" : "⚖️"} title={<>{h.stage === "action" ? `Действие ${h.actionNo}` : `Переголосование: ${h.revote.candidates.map(nm).join(" / ")}`}<div style={{ fontSize: 30, marginTop: 4 }}>✅ {done} / {live.length}</div></>}>
+      {h.stage === "action" && (() => {
+        const mafs = Object.keys(h.roles || {}).filter((x) => h.roles[x] === "mafia" && live.includes(x));
+        const anyMaf = mafs.some((x) => h.acts && h.acts[x]);
+        return <div style={{ fontSize: 15, margin: "6px 0" }}>
+          {mafs.length > 1 && h.mafiaShooter && <div>🔫 Стреляет по очереди: <b>{nm(h.mafiaShooter)}</b>{mafs.filter((x) => x !== h.mafiaShooter).map((x) => <span key={x}> · {nm(x)} предлагает: <b>{h.acts && h.acts[x] ? nm(h.acts[x].target) : "—"}</b></span>)}</div>}
+          {!anyMaf && <div style={{ color: C.raspberry, fontWeight: 700 }}>⏳ Ждём мафию: без выстрела действие не закрыть</div>}
+        </div>;
+      })()}
       <Btn bg={C.emerald} disabled={busy || h.pending.length > 0} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote")}>Подсчитать итог</Btn>
       <Btn bg="#fff" color={C.ink} style={{ border: `1.5px solid ${C.line}`, fontSize: 14 }} disabled={busy} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote", { force: true })}>Закрыть принудительно (обрыв связи)</Btn>
     </NowBox>;
@@ -280,6 +289,7 @@ export default function MafiaHost({ onBack }) {
         <div style={{ fontSize: 22, lineHeight: 1.5, marginTop: 8 }}>
           <div><Art name="mark-vote" /> {!h.result.voteHeld ? "—" : h.result.cityChoice ? <b>{nm(h.result.cityChoice)}</b> : "нет большинства"}</div>
           {h.result.eliminated.map((e) => <div key={e.id}><Art name="role-ghost" /> <b>{playerName(e)}</b> <Art name={`role-${e.role}`} /> {ROLE[e.role].name}</div>)}
+          {(h.result.caught || []).map((e) => <div key={"c" + e.id} style={{ fontWeight: 800 }}><Art name="role-mafia" /> Поймана мафия: <b>{playerName(e)}</b>! Вторая мафия ещё за столом.</div>)}
         </div>
         {h.stage === "result" && <Btn bg={C.emerald} disabled={busy} onClick={() => cmd("circle")}>▶ Круг {h.circle + 1} · вопросы</Btn>}
         {h.stage === "end" && <Btn bg={C.raspberry} onClick={reset}>Новая партия</Btn>}
@@ -310,6 +320,7 @@ export default function MafiaHost({ onBack }) {
           <Art name="mark-shield" size={21} /> {x.protect ? nm(x.protect) : "—"} · <Art name="mark-wound" size={21} /> {x.shot ? nm(x.shot) : "—"} · <Art name="mark-suspect" size={21} /> {x.susp ? nm(x.susp) : "—"} · <Art name="mark-vote" size={21} /> {x.cityChoice ? nm(x.cityChoice) : (Object.keys(x.votes || {}).length ? "нет большинства" : "без голосования")}
           {x.guesses && Object.keys(x.guesses).length > 0 && <><br />❓ догадки мирных: {Object.keys(x.guesses).map((id) => `${nm(id)} → ${nm(x.guesses[id])}`).join(", ")}</>}
           {x.eliminated.length > 0 && <><br />👻 выбыл: {x.eliminated.map(nm).join(", ")}</>}
+          {(x.caught || []).length > 0 && <><br />🎯 поймана мафия: {x.caught.map(nm).join(", ")}</>}
         </div>
       ))}
     </Block>
@@ -371,7 +382,7 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
           {R && <Art name={`role-${role}`} size={34} />}
         </div>
         <div className="mf-host-name">{name}</div>
-        {R && <div className="mf-host-role">{R.name}{ghost ? " · фантом" : ""}</div>}
+        {R && <div className="mf-host-role">{R.name}{ghost ? (role === "mafia" ? " · поймана" : " · фантом") : ""}</div>}
         {dealt && <Marks wounds={B} suspicions={P} />}
         {dealt && <MarkRow marks={marks} votes={votes} />}
         {(gained && (gained.B || gained.P)) || out ? (
