@@ -13,10 +13,15 @@
 // Составы 4 и 6 (Оксана 02.12.2026): мафия, доктор, детектив и мирные; 7 позже — с двумя мафиями.
 // Доктор по кругу (Оксана 01.12.2026): каждого по разу; себя — в любой момент, кроме первого действия;
 // вне очереди (кто попросил вслух) — один раз за круг защит; никого два действия подряд.
+// Две мафии на 7 (Оксана 02.12.2026): знают друг друга; один выстрел на двоих за действие, обязательный.
+// Стреляют по очереди (первая — случайно при раздаче): обе предлагают цель, решает та, чья очередь.
+// Пойманная мафия (P ≥ 3) выбывает открыто — все видят, что это мафия; говорит, но не стреляет и не голосует.
+// Город побеждает, когда пойманы все мафии. Мафия — когда выбито MAFIA_NEEDS мирных (без пойманных мафий).
 // ============================================================
 
 export const SIZES = [3, 4, 5, 6, 7];
 export const MAFIA_NEEDS = { 3: 1, 4: 2, 5: 2, 6: 3, 7: 4 };
+export const MAFIA_COUNT = { 3: 1, 4: 1, 5: 1, 6: 1, 7: 2 };
 export const ROLE_NAMES = { mafia: "Мафия", doctor: "Доктор", detective: "Детектив", civil: "Мирный" };
 
 function shuffle(arr, rng) {
@@ -51,6 +56,18 @@ const isGhost = (g, pid) => g.ghosts.includes(pid);
 export const alive = (g) => g.players.filter((p) => !isGhost(g, p.id)).map((p) => p.id);
 const nameOf = (g, pid) => { const p = g.players.find((x) => x.id === pid); return p ? p.name : "?"; };
 const roleHolder = (g, role) => Object.keys(g.roles).find((pid) => g.roles[pid] === role) || null;
+export const mafiaIds = (g) => (g.mafiaOrder && g.mafiaOrder.length ? g.mafiaOrder : Object.keys(g.roles).filter((pid) => g.roles[pid] === "mafia"));
+export const liveMafia = (g) => mafiaIds(g).filter((pid) => !isGhost(g, pid));
+// Кто из мафий решает выстрел в этом действии (по очереди среди непойманных)
+export function mafiaShooter(g) {
+  const live = liveMafia(g);
+  if (!live.length) return null;
+  if (live.length === 1) return live[0];
+  const n = Math.max(0, (g.actionNo || 1) - 1 + (g.mafiaShift || 0));
+  return live[n % live.length];
+}
+// Сколько мирных (не мафий) выбыло — для победы мафии
+export const outCivil = (g) => g.ghosts.filter((pid) => g.roles[pid] !== "mafia").length;
 
 // ---------- ведущий: переходы этапов ----------
 
@@ -83,7 +100,10 @@ export function deal(g, rng = Math.random) {
   if (g.stage !== "circle" || g.circle !== 1) return err("Ранжир — после круга 1");
   const ids = shuffle(g.players.map((p) => p.id), rng);
   g.roles = {};
-  ids.forEach((pid, i) => { g.roles[pid] = i === 0 ? "mafia" : i === 1 ? "doctor" : i === 2 ? "detective" : "civil"; });
+  const mc = MAFIA_COUNT[g.size] || 1;
+  ids.forEach((pid, i) => { g.roles[pid] = i < mc ? "mafia" : i === mc ? "doctor" : i === mc + 1 ? "detective" : "civil"; });
+  g.mafiaOrder = ids.slice(0, mc); // порядок очереди выстрела: первая — случайная
+  g.mafiaShift = 0;
   g.players.forEach((p) => { g.B[p.id] = 0; g.P[p.id] = 0; });
   g.stage = "roles";
   return { ok: true };
@@ -109,7 +129,8 @@ export function voteOpen(g) { return g.actionNo >= 2; } // в первом де�
 export function secretTargets(g, pid) {
   const role = g.roles[pid];
   const live = alive(g);
-  if (role === "mafia" || role === "detective") return live.filter((x) => x !== pid);
+  if (role === "mafia") return live.filter((x) => x !== pid && g.roles[x] !== "mafia"); // по напарнице не стреляют
+  if (role === "detective") return live.filter((x) => x !== pid);
   if (role === "doctor") {
     const base = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
     const cyc = (g.docCycle || []).filter((x) => live.includes(x));
@@ -177,6 +198,8 @@ function tally(votes, among) {
 export function closeAction(g, inputs, force = false) {
   if (g.stage !== "action") return err("Сейчас не этап действия");
   if (!force && pending(g, inputs).length) return err("Нажали ещё не все");
+  // выстрел обязателен (Оксана 02.12): без решения мафии действие не закрывается
+  if (liveMafia(g).length && !liveMafia(g).some((pid) => inputs[`act:${g.actionNo}:${pid}`])) return err("Ждём мафию: без выстрела действие не закрыть");
   const acts = {};
   alive(g).forEach((pid) => { const a = inputs[`act:${g.actionNo}:${pid}`]; if (a) acts[pid] = a; });
   const votes = {};
@@ -205,9 +228,15 @@ function resolve(g, cityChoice, revoteVotes) {
   const acts = g._acts || {}, votes = g._votes || {};
   delete g._acts; delete g._votes;
   const live = alive(g);
-  const mafia = roleHolder(g, "mafia"), doctor = roleHolder(g, "doctor"), detective = roleHolder(g, "detective");
+  const doctor = roleHolder(g, "doctor"), detective = roleHolder(g, "detective");
   const protect = doctor && live.includes(doctor) && acts[doctor] ? acts[doctor].target : null;
-  const shot = mafia && live.includes(mafia) && acts[mafia] ? acts[mafia].target : null;
+  // выстрел: решает та мафия, чья очередь; если она не нажала — идёт предложение напарницы
+  const shooter = mafiaShooter(g);
+  const mafLive = liveMafia(g);
+  const shotBy = shooter && acts[shooter] ? shooter : mafLive.find((pid) => acts[pid]) || null;
+  const shot = shotBy ? acts[shotBy].target : null;
+  const proposals = {};
+  if (mafLive.length > 1) mafLive.forEach((pid) => { if (acts[pid]) proposals[pid] = acts[pid].target; });
   const susp = detective && live.includes(detective) && acts[detective] ? acts[detective].target : null;
   const dB = {}, dP = {};
   // 1. защита — защищённый не получает ни B, ни P
@@ -230,23 +259,30 @@ function resolve(g, cityChoice, revoteVotes) {
   // 5. выбывание
   const eliminated = live.filter((pid) => g.roles[pid] !== "mafia" && g.B[pid] >= 1 && g.B[pid] + g.P[pid] >= 3);
   eliminated.forEach((pid) => g.ghosts.push(pid));
+  // пойманные мафии: три подозрения
+  const caughtNow = mafLive.filter((pid) => g.P[pid] >= 3);
+  const two = mafiaIds(g).length > 1;
   // 6–8. победа
-  const mafiaWins = g.ghosts.length >= MAFIA_NEEDS[g.size];
-  const caught = g.P[mafia] >= 3;
+  const out = outCivil(g);
+  const mafiaWins = out >= MAFIA_NEEDS[g.size];
+  const allCaught = caughtNow.length === mafLive.length && mafLive.length > 0;
+  // при двух мафиях пойманная выбывает открыто, игра идёт дальше
+  if (two && !allCaught) caughtNow.forEach((pid) => g.ghosts.push(pid));
   let end = null;
+  const caughtReason = two ? "Пойманы обе мафии" : "Мафия поймана: три подозрения";
   if (g.size === 3) {
-    if (mafiaWins) end = { winner: "mafia", reason: `Мафия выбила ${g.ghosts.length} из 3` };
-    else if (caught) end = { winner: "city", reason: "Мафия поймана: три подозрения" };
+    if (mafiaWins) end = { winner: "mafia", reason: `Мафия выбила ${out} из 3` };
+    else if (allCaught) end = { winner: "city", reason: caughtReason };
   } else {
-    if (caught) end = { winner: "city", reason: "Мафия поймана: три подозрения" };
-    else if (mafiaWins) end = { winner: "mafia", reason: `Мафия выбила ${g.ghosts.length} из ${g.size}` };
+    if (allCaught) end = { winner: "city", reason: caughtReason };
+    else if (mafiaWins) end = { winner: "mafia", reason: `Мафия выбила ${out} из ${g.size}` };
   }
   const guesses = {};
   live.forEach((pid) => { if (g.roles[pid] === "civil" && acts[pid]) guesses[pid] = acts[pid].target; });
   g.history.push({
     n: g.actionNo, circle: g.circle,
-    protect, shot, susp, votes, guesses, revote: g.revote ? { candidates: g.revote.candidates, votes: revoteVotes || {} } : null,
-    cityChoice, dB, dP, eliminated,
+    protect, shot, shooter: shotBy, proposals, susp, votes, guesses, revote: g.revote ? { candidates: g.revote.candidates, votes: revoteVotes || {} } : null,
+    cityChoice, dB, dP, eliminated, caught: two ? caughtNow : [],
     after: { B: { ...g.B }, P: { ...g.P } },
   });
   // число голосов против каждого — видят все (решение Оксаны 29.11); кто за кого — тайна
@@ -259,6 +295,8 @@ function resolve(g, cityChoice, revoteVotes) {
     tie: g.revote ? g.revote.candidates : null,
     cityChoice,
     eliminated: eliminated.map((pid) => ({ id: pid, name: nameOf(g, pid), role: g.roles[pid] })),
+    // пойманная мафия (при двух мафиях): объявляется всем
+    caught: two ? caughtNow.map((pid) => ({ id: pid, name: nameOf(g, pid) })) : [],
   };
   g.revote = null;
   g.stage = end ? "end" : "result";
@@ -269,7 +307,8 @@ function resolve(g, cityChoice, revoteVotes) {
 // ---------- кто что видит (раздел 6 ТЗ) ----------
 
 function publicPlayers(g) {
-  return g.players.map((p) => ({ id: p.id, name: p.name, ghost: isGhost(g, p.id) }));
+  // openMafia: пойманная мафия при двух мафиях — все знают, что это мафия
+  return g.players.map((p) => ({ id: p.id, name: p.name, ghost: isGhost(g, p.id), openMafia: isGhost(g, p.id) && g.roles[p.id] === "mafia" }));
 }
 
 function askFor(g, inputs) {
@@ -345,6 +384,15 @@ export function playerView(g, pid, inputs) {
       view.secretTargets = secretTargets(g, pid);
       view.myAct = inputs[`act:${g.actionNo}:${pid}`] || null;
     }
+    // две мафии: видят друг друга, чья очередь стрелять и что предложила напарница
+    if (g.roles[pid] === "mafia" && mafiaIds(g).length > 1 && g.stage !== "lobby") {
+      const partner = mafiaIds(g).find((x) => x !== pid);
+      view.mafia = {
+        partner, partnerCaught: isGhost(g, partner),
+        shooter: mafiaShooter(g),
+        partnerPick: g.stage === "action" && partner && !isGhost(g, partner) ? ((inputs[`act:${g.actionNo}:${partner}`] || {}).target || null) : null,
+      };
+    }
     if (g.stage === "action" && isGhost(g, pid)) view.ghostPressed = !!inputs[`gh:${g.actionNo}:${pid}`];
     if (g.stage === "revote") {
       view.revote = { candidates: g.revote.candidates };
@@ -362,7 +410,7 @@ export function playerView(g, pid, inputs) {
 }
 
 function histPublic(g, h) {
-  return { n: h.n, circle: h.circle, protect: h.protect, shot: h.shot, susp: h.susp, votes: h.votes, guesses: h.guesses, revote: h.revote,
+  return { n: h.n, circle: h.circle, protect: h.protect, shot: h.shot, shooter: h.shooter, proposals: h.proposals, caught: h.caught, susp: h.susp, votes: h.votes, guesses: h.guesses, revote: h.revote,
     cityChoice: h.cityChoice, eliminated: h.eliminated, after: h.after };
 }
 
@@ -385,6 +433,8 @@ export function hostView(g, inputs) {
     talk: talkFor(g, inputs),
     circleDone: circleDone(g),
     mafiaNeeds: MAFIA_NEEDS[g.size] || null,
+    mafiaShooter: g.stage === "action" ? mafiaShooter(g) : null,
+    outCivil: outCivil(g),
   };
 }
 
