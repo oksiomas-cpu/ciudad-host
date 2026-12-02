@@ -354,12 +354,58 @@ export default function MafiaHost({ onBack }) {
     const voteLine = !res.voteHeld ? { es: "En esta acción no ha habido votación.", ru: "В этом действии голосования не было." }
       : res.cityChoice ? { es: `Votación: ${nm(res.cityChoice)} tiene más votos y recibe una marca negra.`, ru: `Голосование: больше всех голосов у ${nm(res.cityChoice)} — получает чёрную метку.` }
       : { es: "Votación: no hay mayoría. Nadie recibe la marca.", ru: "Голосование: большинства нет. Метку никто не получает." };
+// Итог действия в столбик (Оксана 02.12): ведущий читает по строчкам, пока игроки рассматривают метки на картах
+const X = last || {};
+const N_F = (n) => ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete"][n] || String(n);
+const N_M = (n) => ["cero", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete"][n] || String(n);
+const heridas = (n) => `${N_F(n)} ${n === 1 ? "herida" : "heridas"}`;
+const marcas = (n) => `${N_F(n)} ${n === 1 ? "marca" : "marcas"} de sospecha`;
+const votos = (n) => `${N_M(n)} ${n === 1 ? "voto" : "votos"}`;
+const chron = [];
+if (X.shot && X.protect === X.shot) chron.push({
+es: `La mafia ha disparado a ${nm(X.shot)}, pero el doctor ha llegado a tiempo. En su tarjeta: una herida tachada y la marca verde del doctor.`,
+ru: `Мафия стреляла в ${nm(X.shot)}, но доктор успел. На карте: зачёркнутая рана и зелёный плюс доктора.` });
+else if (X.shot) chron.push({
+es: `La mafia ha disparado a ${nm(X.shot)}. ${nm(X.shot)} recibe una herida.`,
+ru: `Мафия стреляла в ${nm(X.shot)}. ${nm(X.shot)} получает рану.` });
+if (X.protect && X.protect !== X.shot) chron.push({
+es: `El doctor ha protegido a ${nm(X.protect)}. En su tarjeta: la marca verde del doctor.`,
+ru: `Доктор защитил ${nm(X.protect)}. На карте: зелёный плюс доктора.` });
+if (X.susp && X.susp !== X.protect) chron.push({
+es: `El detective ha puesto su marca D a ${nm(X.susp)}.`,
+ru: `Детектив поставил свою метку D игроку ${nm(X.susp)}.` });
+const vc = {}; Object.values(X.votes || {}).forEach((t) => { if (t) vc[t] = (vc[t] || 0) + 1; });
+const vIds = Object.keys(vc).sort((a, b) => vc[b] - vc[a]);
+if (!res.voteHeld) chron.push({ es: "En esta acción no ha habido votación.", ru: "В этом действии голосования не было." });
+else {
+if (vIds.length) chron.push({
+es: `Votos de la ciudad: ${vIds.map((id) => `${nm(id)}, ${votos(vc[id])}`).join("; ")}.`,
+ru: `Голоса города: ${vIds.map((id) => `${nm(id)} — ${vc[id]}`).join("; ")}.` });
+if (res.cityChoice && res.cityChoice === X.protect) chron.push({
+es: `${nm(res.cityChoice)} tiene más votos, pero el doctor protegía a ${nm(res.cityChoice)}: no recibe la marca de la ciudad.`,
+ru: `Больше всех голосов у ${nm(res.cityChoice)}, но доктор защищал этого игрока: метки города нет.` });
+else if (res.cityChoice) chron.push({
+es: `${nm(res.cityChoice)} tiene más votos y recibe la marca C de la ciudad.`,
+ru: `Больше всех голосов у ${nm(res.cityChoice)} — получает метку города C.` });
+else chron.push({ es: "No hay mayoría: nadie recibe la marca de la ciudad.", ru: "Большинства нет: метку города никто не получает." });
+}
+const stand = (h.alive || []).filter((id) => (h.B[id] || 0) + (h.P[id] || 0) > 0);
+if (stand.length) chron.push({
+es: `Ahora en la mesa: ${stand.map((id) => `${nm(id)}, ${[h.B[id] ? heridas(h.B[id]) : null, h.P[id] ? marcas(h.P[id]) : null].filter(Boolean).join(" y ")}`).join("; ")}.`,
+ru: `Сейчас за столом: ${stand.map((id) => `${nm(id)} — ${[h.B[id] ? `ран ${h.B[id]}` : null, h.P[id] ? `подозрений ${h.P[id]}` : null].filter(Boolean).join(", ")}`).join("; ")}.` });
+(h.alive || []).filter((id) => h.B[id] === 2).forEach((id) => chron.push({
+es: `¡Cuidado, ${nm(id)}! Con una herida más, quedas fuera del juego.`,
+ru: `Осторожно, ${nm(id)}! Ещё одна рана — и ты выбываешь.` }));
+const chronicle = <>
+<Line>📰 Читай по строчкам, пока игроки рассматривают метки на своих картах:</Line>
+{chron.map((c, i) => <Say key={"ch" + i} es={c.es} ru={c.ru} />)}
+</>;
     now = <>
       {h.stage === "end" && <Block stripe={C.raspberry}><div style={{ textAlign: "center", fontSize: 26, fontWeight: 800 }}>{h.end.winner === "mafia" ? "🔫 Победила мафия" : "🏙 Победил город"}</div>
         <Say es={`${h.end.winner === "mafia" ? "¡Ha ganado la mafia!" : "¡Ha ganado la ciudad!"} La mafia era: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} ru={`${h.end.winner === "mafia" ? "Победила мафия!" : "Победил город!"} Мафия: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} />
         <div style={{ textAlign: "center", fontSize: 16, marginTop: 4 }}>Мафия: <b>{list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}</b>. {h.end.reason || ""}</div></Block>}
       <Script title={h.stage === "end" ? "Конец партии · объяви" : `Итог действия ${h.actionNo} · объяви`}>
-        <Say es={voteLine.es} ru={voteLine.ru} />
+        {chronicle}
         {res.eliminated.map((e) => <Say key={e.id} es={`${playerName(e)} queda fuera del juego. Su rol era: ${ROLE_ES[e.role]}. ${playerName(e)}, di: «Me han eliminado. Yo era…». Sigues hablando con nosotros, pero ya no votas.`} ru={`${playerName(e)} выбывает. Роль: ${ROLE[e.role].name.toLowerCase()}. ${playerName(e)}, скажи: «Меня выбили. Я был(а)…». Ты дальше говоришь с нами, но уже не голосуешь.`} />)}
         {(res.caught || []).map((e) => <Say key={"c" + e.id} es={`¡Hemos atrapado a un miembro de la mafia: ${playerName(e)}! El otro sigue en la mesa. ${playerName(e)} ya no dispara ni vota, pero sigue hablando, ahora abiertamente como mafia.`} ru={`Поймана мафия: ${playerName(e)}! Вторая мафия ещё за столом. ${playerName(e)} больше не стреляет и не голосует, но говорит — уже открыто, как мафия.`} />)}
         {!res.eliminated.length && !(res.caught || []).length && <Say es="Nadie queda fuera del juego." ru="Никто не выбыл." />}
