@@ -138,7 +138,7 @@ export default function MafiaHost({ onBack }) {
       {header}{stepper}
       <Block stripe={C.raspberry}>
         <h2 className="mf-label"><Art name="mark-question" /> Комната Zoom-игры</h2>
-        <p style={pHint}>Создай комнату — получишь код. Игроки вводят его в своём пульте игрока, как в других играх. Составы: 3, 5 или 7 игроков.</p>
+        <p style={pHint}>Создай комнату — получишь код. Игроки вводят его в своём пульте игрока, как в других играх. Составы: 3, 4, 5, 6 или 7 игроков.</p>
         <Btn bg={C.raspberry} disabled={busy} onClick={() => create(false)}>{busy ? "Создаю..." : "✦ Создать комнату"}</Btn>
         {err && <p style={{ ...pHint, color: C.raspberry }}>{err}</p>}
       </Block>
@@ -146,7 +146,7 @@ export default function MafiaHost({ onBack }) {
         <h2 className="mf-label"><Art name="role-civil" /> Пробная партия с ботами</h2>
         <p style={pHint}>Чтобы посмотреть игру одной: ты — один из игроков, остальные — боты, которые сами выступают и нажимают. Ведёшь здесь, свой пульт игрока откроешь кнопкой.</p>
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          {[3, 5, 7].map((n) => <button key={n} onClick={() => setSize(n)} style={{ flex: 1, padding: 10, borderRadius: 10, border: `1.5px solid ${size === n ? C.gold : C.line}`, background: size === n ? C.goldSoft : "#fff", fontFamily: SERIF, fontSize: 15, cursor: "pointer" }}>{n} игроков</button>)}
+          {[3, 4, 5, 6, 7].map((n) => <button key={n} onClick={() => setSize(n)} style={{ flex: 1, padding: 10, borderRadius: 10, border: `1.5px solid ${size === n ? C.gold : C.line}`, background: size === n ? C.goldSoft : "#fff", fontFamily: SERIF, fontSize: 15, cursor: "pointer" }}>{n} игроков</button>)}
         </div>
         <Btn bg={C.goldDeep} disabled={busy} onClick={() => create(true)}>Начать пробную партию</Btn>
       </Block>
@@ -205,6 +205,14 @@ export default function MafiaHost({ onBack }) {
   }
   const justOut = showLast ? (last.eliminated || []) : [];
   const speaker = h.stage === "circle" && !h.circleDone ? h.order[h.speakerIdx] : null;
+  // Как в «Мафии на уроке» (Оксана 01.12): на карте ведущего видно всё — раны, защиты, спас, метки детектива (D) и города (C), голоса квадратиками
+  const marksOf = (pid) => { const out = []; (h.history || []).forEach((x) => {
+    if (x.shot === pid) out.push(x.protect === pid ? "saved" : "w"); else if (x.protect === pid) out.push("p");
+    if (x.susp === pid && x.protect !== pid) out.push("d");
+    if (x.cityChoice === pid && x.protect !== pid) out.push("c"); }); return out; };
+  const lastH = h.history && h.history.length ? h.history[h.history.length - 1] : null;
+  const votesOn = {}; if (lastH && lastH.votes) Object.values(lastH.votes).forEach((t) => { if (t) votesOn[t] = (votesOn[t] || 0) + 1; });
+  const docCycle = (h.docCycle || []).filter((x) => (h.alive || []).includes(x));
 
   const table = (
     <Block stripe={C.gold}>
@@ -213,6 +221,8 @@ export default function MafiaHost({ onBack }) {
         <span style={{ fontSize: 12, color: C.inkSoft }}>видишь только ты</span>
       </div>
       <Legend />
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Под счётчиками — метки по порядку действий: рана, зачёркнутая рана + щит (доктор спас), щит (защита), D — детектив, C — город; квадратики — голоса последнего голосования.</div>}
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
           <PlayerCard key={p.id} identity={playerIdentity(p, seat)} name={playerName(p)} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
@@ -221,6 +231,7 @@ export default function MafiaHost({ onBack }) {
             pending={(h.stage === "action" || h.stage === "revote") ? (h.pending.includes(p.id) ? "wait" : (h.alive.includes(p.id) ? "done" : null)) : null}
             incoming={incoming[p.id]} gained={gained[p.id]} out={justOut.includes(p.id)}
             candidate={h.stage === "revote" && h.revote.candidates.includes(p.id)}
+            marks={dealt ? marksOf(p.id) : []} votes={votesOn[p.id] || 0}
             onKick={h.stage === "lobby" ? () => cmd("kick", { playerId: p.id }) : null} />
         ))}
       </div>
@@ -242,7 +253,7 @@ export default function MafiaHost({ onBack }) {
   if (h.stage === "lobby") {
     const n = pl.length;
     now = <NowBox icon="🚪" title={`Лобби · вошли ${n}`}>
-      <Btn bg={C.emerald} disabled={busy || ![3, 5, 7].includes(n)} onClick={() => cmd("start")}>{[3, 5, 7].includes(n) ? "▶ Круг 1 · визитки" : "Нужно 3, 5 или 7"}</Btn>
+      <Btn bg={C.emerald} disabled={busy || !(n >= 3 && n <= 7)} onClick={() => cmd("start")}>{n >= 3 && n <= 7 ? "▶ Круг 1 · визитки" : "Нужно от 3 до 7 игроков"}</Btn>
     </NowBox>;
   } else if (h.stage === "circle") {
     const speakerSeat = pl.findIndex((player) => player.id === speaker);
@@ -335,7 +346,18 @@ function Legend() {
   return <div className="mf-legend">{entries.map(([icon, label]) => <span key={label}><Art name={icon} size={20} /> {label}</span>)}</div>;
 }
 
-function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueNo, pending, incoming, gained, out, candidate, onKick }) {
+// Метки на карте (как в классе): рана, защита, выстрел со спасением, D — детектив, C — город
+function MarkRow({ marks, votes }) {
+  const badge = (txt, sq) => <i style={{ display: "inline-grid", placeItems: "center", width: 22, height: 22, borderRadius: sq ? 5 : "50%", background: C.ink, color: "#fff", fontStyle: "normal", font: "800 12px system-ui, sans-serif" }}>{txt}</i>;
+  if (!marks.length && !votes) return null;
+  return <div style={{ display: "flex", flexWrap: "wrap", gap: 3, justifyContent: "center", marginTop: 5, alignItems: "center" }}>
+    {marks.map((t, i) => <span key={i} title={{ w: "рана", saved: "выстрел, но доктор спас", p: "доктор защитил", d: "метка детектива", c: "метка города" }[t]}>
+      {t === "w" ? <Art name="mark-wound" size={22} /> : t === "saved" ? <span style={{ display: "inline-flex", position: "relative" }}><span style={{ opacity: 0.6, position: "relative" }}><Art name="mark-wound" size={22} /><i style={{ position: "absolute", left: -1, right: -1, top: 10, height: 2.5, background: C.ink, transform: "rotate(-35deg)" }} /></span><Art name="mark-shield" size={22} /></span> : t === "p" ? <Art name="mark-shield" size={22} /> : badge(t === "d" ? "D" : "C", t === "c")}</span>)}
+    {votes > 0 && <span title="голоса последнего голосования" style={{ display: "inline-flex", gap: 2, marginLeft: 4 }}>{Array.from({ length: votes }, (_, i) => <i key={i} style={{ width: 11, height: 11, border: `2px solid ${C.inkSoft}`, borderRadius: 3, display: "inline-block" }} />)}</span>}
+  </div>;
+}
+
+function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueNo, pending, incoming, gained, out, candidate, onKick, marks = [], votes = 0 }) {
   const R = role ? ROLE[role] : null;
   return (
     <div className={`mf-host-seat${speaking ? " is-speaking" : ""}${ghost ? " is-ghost" : ""}${candidate ? " is-candidate" : ""}`}>
@@ -351,6 +373,7 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
         <div className="mf-host-name">{name}</div>
         {R && <div className="mf-host-role">{R.name}{ghost ? " · фантом" : ""}</div>}
         {dealt && <Marks wounds={B} suspicions={P} />}
+        {dealt && <MarkRow marks={marks} votes={votes} />}
         {(gained && (gained.B || gained.P)) || out ? (
           <div style={{ marginTop: 4, fontSize: 16, fontWeight: 800 }}>
             {gained && gained.B ? <span style={{ color: C.raspberry }}>+{gained.B}<Art name="mark-wound" size={20} /></span> : null}

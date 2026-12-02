@@ -127,7 +127,7 @@ export default async function handler(req, res) {
 
     // ---------- пробная партия без кода: ты + боты, ведущий — тоже ты ----------
     if (action === "demo") {
-      const size = [3, 5, 7].includes(Number(body.size)) ? Number(body.size) : 5;
+      const size = M.SIZES.includes(Number(body.size)) ? Number(body.size) : 5;
       let c = "", tries = 0;
       do { c = String(Math.floor(1000 + Math.random() * 9000)); tries++; }
       while (tries < 20 && (await cmd(["EXISTS", K(c)])));
