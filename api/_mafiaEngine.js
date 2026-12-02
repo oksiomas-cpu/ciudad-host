@@ -9,11 +9,14 @@
 //        → [revote] → result → circle(3+) → action → … → end
 // Счётчики: B — выстрелы, P — подозрения.
 // Выбит: B ≥ 1 и B + P ≥ 3. Мафия поймана: P(мафия) ≥ 3.
-// Мафия побеждает: выбито 1 (3 игрока) / 2 (5) / 4 (7). Предела кругов нет.
+// Мафия побеждает: выбито 1 (3 игрока) / 2 (4) / 2 (5) / 3 (6) / 4 (7). Предела кругов нет.
+// Составы 4 и 6 (Оксана 02.12.2026): мафия, доктор, детектив и мирные; 7 позже — с двумя мафиями.
+// Доктор по кругу (Оксана 01.12.2026): каждого по разу; себя — в любой момент, кроме первого действия;
+// вне очереди (кто попросил вслух) — один раз за круг защит; никого два действия подряд.
 // ============================================================
 
-export const SIZES = [3, 5, 7];
-export const MAFIA_NEEDS = { 3: 1, 5: 2, 7: 4 };
+export const SIZES = [3, 4, 5, 6, 7];
+export const MAFIA_NEEDS = { 3: 1, 4: 2, 5: 2, 6: 3, 7: 4 };
 export const ROLE_NAMES = { mafia: "Мафия", doctor: "Доктор", detective: "Детектив", civil: "Мирный" };
 
 function shuffle(arr, rng) {
@@ -53,7 +56,7 @@ const roleHolder = (g, role) => Object.keys(g.roles).find((pid) => g.roles[pid] 
 
 export function startGame(g, players, rng = Math.random) {
   if (g.stage !== "lobby") return err("Партия уже идёт");
-  if (!SIZES.includes(players.length)) return err(`Нужно 3, 5 или 7 игроков, сейчас ${players.length}`);
+  if (!SIZES.includes(players.length)) return err(`Нужно от 3 до 7 игроков, сейчас ${players.length}`);
   g.players = players.map((p) => ({ id: p.id, name: p.name }));
   g.size = players.length;
   return startCircle(g, rng, true);
@@ -108,9 +111,13 @@ export function secretTargets(g, pid) {
   const live = alive(g);
   if (role === "mafia" || role === "detective") return live.filter((x) => x !== pid);
   if (role === "doctor") {
-    let t = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
-    if (g.size >= 5 && g.lastProtect) t = t.filter((x) => x !== g.lastProtect);
-    return t;
+    const base = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
+    const cyc = (g.docCycle || []).filter((x) => live.includes(x));
+    let t = base.filter((x) => !cyc.includes(x) || !g.docJoker); // уже защищённые в этом круге — только вне очереди, раз за круг
+    if (g.lastProtect) t = t.filter((x) => x !== g.lastProtect); // никого два действия подряд
+    if (t.length) return t;
+    const nb = base.filter((x) => x !== g.lastProtect); // круг замкнуть нельзя — хотя бы не тот же подряд
+    return nb.length ? nb : base;
   }
   // мирный: отмечает, кого считает мафией. На счётчики не влияет — догадки открываются в конце.
   return live.filter((x) => x !== pid);
@@ -213,6 +220,13 @@ function resolve(g, cityChoice, revoteVotes) {
   Object.keys(dB).forEach((pid) => { g.B[pid] += dB[pid]; });
   Object.keys(dP).forEach((pid) => { g.P[pid] += dP[pid]; });
   if (protect) g.lastProtect = protect; else g.lastProtect = null;
+  // круг защит доктора: повтор в круге = «вне очереди»; все защищены — круг заново
+  if (protect) {
+    g.docCycle = g.docCycle || [];
+    if (g.docCycle.includes(protect)) g.docJoker = true; else g.docCycle.push(protect);
+    const liveNow = live.filter((x) => !g.ghosts.includes(x));
+    if (liveNow.every((x) => g.docCycle.includes(x))) { g.docCycle = []; g.docJoker = false; }
+  }
   // 5. выбывание
   const eliminated = live.filter((pid) => g.roles[pid] !== "mafia" && g.B[pid] >= 1 && g.B[pid] + g.P[pid] >= 3);
   eliminated.forEach((pid) => g.ghosts.push(pid));
