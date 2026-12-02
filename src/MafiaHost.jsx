@@ -393,9 +393,9 @@ const stand = (h.alive || []).filter((id) => (h.B[id] || 0) + (h.P[id] || 0) > 0
 if (stand.length) chron.push({
 es: `Ahora en la mesa: ${stand.map((id) => `${nm(id)}, ${[h.B[id] ? heridas(h.B[id]) : null, h.P[id] ? marcas(h.P[id]) : null].filter(Boolean).join(" y ")}`).join("; ")}.`,
 ru: `Сейчас за столом: ${stand.map((id) => `${nm(id)} — ${[h.B[id] ? `ран ${h.B[id]}` : null, h.P[id] ? `подозрений ${h.P[id]}` : null].filter(Boolean).join(", ")}`).join("; ")}.` });
-(h.alive || []).filter((id) => h.B[id] === 2).forEach((id) => chron.push({
-es: `¡Cuidado, ${nm(id)}! Con una herida más, quedas fuera del juego.`,
-ru: `Осторожно, ${nm(id)}! Ещё одна рана — и ты выбываешь.` }));
+(h.alive || []).filter((id) => !ghost(id) && (h.B[id] || 0) + (h.P[id] || 0) === 2).forEach((id) => chron.push({
+es: `¡Cuidado, ${nm(id)}! Ya tienes dos marcas: con una más puedes quedar fuera del juego.`,
+ru: `Осторожно, ${nm(id)}! У тебя уже две метки: ещё одна — и можешь выбыть.` }));
 const chronicle = <>
 <Line>📰 Читай по строчкам, пока игроки рассматривают метки на своих картах:</Line>
 {chron.map((c, i) => <Say key={"ch" + i} es={c.es} ru={c.ru} />)}
