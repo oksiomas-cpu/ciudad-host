@@ -270,7 +270,7 @@ export default function MafiaHost({ onBack }) {
     h.order.forEach((id, i) => {
       const ask = h.asks && h.asks[id];
       const asked = Object.keys(h.asks || {}).filter((a) => h.asks[a].to === id);
-      let text = i < idx ? "✓ выступил(а)" : i === idx ? (h.circle === 1 ? "▶ говорит: визитка" : "▶ говорит и задаёт вопрос") : `ждёт очереди · № ${i + 1}`;
+      let text = i < idx ? "✓ выступил(а)" : i === idx ? (h.circle === 1 ? "▶ говорит: визитка" : "▶ говорит и задаёт вопрос") : `выступает ${i + 1}-м`;
       if (ask) text += ` · спросил(а) ${nm(ask.to)}`;
       if (asked.length) text += ` · отвечает: ${list(asked)}`;
       tasks[id] = { text, ok: i < idx, wait: i === idx };
@@ -437,7 +437,7 @@ const chronicle = <>
         <span style={{ fontSize: 12, color: C.inkSoft }}>видишь только ты</span>
       </div>
       <Legend />
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Видишь только ты: кто стрелял — мафия (красный) или детектив (чёрный D). Игроки видят просто выстрел. На карте: сколько выстрелов из трёх, под этим метки по порядку действий, квадратики — голоса последнего голосования. Внизу карты — что игрок делает сейчас.</div>}
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Кто стрелял, видишь только ты. Три выстрела — выбыл. Пустые квадратики — голоса последнего голосования; три C — выстрел города.</div>}
       {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
@@ -565,13 +565,10 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
         </div>
         <div className="mf-host-name" style={{ fontSize: 17 }}>{name}</div>
         {R && <div className="mf-host-role">{R.name}{ghost ? (role === "mafia" ? " · поймана" : " · фантом") : ""}</div>}
-        {dealt && <Counters B={B} P={P} />}
         {dealt && <MarkRow marks={marks} votes={votes} />}
-        {(gained && (gained.B || gained.P)) || out ? (
+        {out ? (
           <div style={{ marginTop: 4, fontSize: 16, fontWeight: 800 }}>
-            {gained && gained.B ? <span style={{ color: RED }}>+{gained.B} {gained.B === 1 ? "выстрел" : "выстрела"}</span> : null}
-            {gained && gained.P ? <span style={{ color: BLACK, marginLeft: 6 }}>+{gained.P} подозрение</span> : null}
-            {out ? <span style={{ color: BLACK, marginLeft: 6 }}>👻 Выбыл</span> : null}
+            <span style={{ color: BLACK }}>👻 Выбыл</span>
           </div>
         ) : null}
         {incoming && (
