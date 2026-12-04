@@ -7,8 +7,10 @@
 //
 // Этапы: lobby → circle(1, визитка) → roles (Ранжир) → circle(2) → action
 //        → [revote] → result → circle(3+) → action → … → end
-// Счётчики: B — выстрелы, P — подозрения.
-// Выбит: B ≥ 1 и B + P ≥ 3. Мафия поймана: P(мафия) ≥ 3.
+// Счётчики: B — выстрелы, P — подозрения города (решение Оксаны 04.12.2026).
+// Выстрел мафии = выстрел детектива = 1 выстрел. Три подозрения города на одном = 1 выстрел (P сбрасывается).
+// Доктор снимает любую метку (выстрел мафии, выстрел детектива, подозрение города).
+// Три выстрела — выбыл (мирный) / поймана (мафия). Кто стрелял, на столе не видно.
 // Мафия побеждает: выбито 1 (3 игрока) / 2 (4) / 2 (5) / 3 (6) / 4 (7). Предела кругов нет.
 // Составы 4 и 6 (Оксана 02.12.2026): мафия, доктор, детектив и мирные; 7 позже — с двумя мафиями.
 // Доктор по кругу (Оксана 01.12.2026): каждого по разу; себя — в любой момент, кроме первого действия;
@@ -239,15 +241,17 @@ function resolve(g, cityChoice, revoteVotes) {
   if (mafLive.length > 1) mafLive.forEach((pid) => { if (acts[pid]) proposals[pid] = acts[pid].target; });
   const susp = detective && live.includes(detective) && acts[detective] ? acts[detective].target : null;
   const dB = {}, dP = {};
-  // 1. защита — защищённый не получает ни B, ни P
-  // 2. выстрел
+  // 1. защита — защищённый не получает ничего (Оксана 04.12: доктор снимает любую метку)
+  // 2. выстрел мафии
   if (shot && shot !== protect) dB[shot] = (dB[shot] || 0) + 1;
-  // 3. подозрение детектива
-  if (susp && susp !== protect) dP[susp] = (dP[susp] || 0) + 1;
-  // 4. голос города
+  // 3. выстрел детектива (Оксана 04.12: равен выстрелу мафии)
+  if (susp && susp !== protect) dB[susp] = (dB[susp] || 0) + 1;
+  // 4. подозрение города; три подозрения на одном = один выстрел
   if (cityChoice && cityChoice !== protect) dP[cityChoice] = (dP[cityChoice] || 0) + 1;
   Object.keys(dB).forEach((pid) => { g.B[pid] += dB[pid]; });
   Object.keys(dP).forEach((pid) => { g.P[pid] += dP[pid]; });
+  let cityShot = null;
+  if (cityChoice && g.P[cityChoice] >= 3) { g.P[cityChoice] -= 3; g.B[cityChoice] += 1; dB[cityChoice] = (dB[cityChoice] || 0) + 1; cityShot = cityChoice; }
   if (protect) g.lastProtect = protect; else g.lastProtect = null;
   // круг защит доктора: повтор в круге = «вне очереди»; все защищены — круг заново
   if (protect) {
@@ -257,10 +261,10 @@ function resolve(g, cityChoice, revoteVotes) {
     if (liveNow.every((x) => g.docCycle.includes(x))) { g.docCycle = []; g.docJoker = false; }
   }
   // 5. выбывание
-  const eliminated = live.filter((pid) => g.roles[pid] !== "mafia" && g.B[pid] >= 1 && g.B[pid] + g.P[pid] >= 3);
+  const eliminated = live.filter((pid) => g.roles[pid] !== "mafia" && g.B[pid] >= 3);
   eliminated.forEach((pid) => g.ghosts.push(pid));
-  // пойманные мафии: три подозрения
-  const caughtNow = mafLive.filter((pid) => g.P[pid] >= 3);
+  // пойманные мафии: три выстрела (Оксана 04.12)
+  const caughtNow = mafLive.filter((pid) => g.B[pid] >= 3);
   const two = mafiaIds(g).length > 1;
   // 6–8. победа
   const out = outCivil(g);
@@ -269,7 +273,7 @@ function resolve(g, cityChoice, revoteVotes) {
   // при двух мафиях пойманная выбывает открыто, игра идёт дальше
   if (two && !allCaught) caughtNow.forEach((pid) => g.ghosts.push(pid));
   let end = null;
-  const caughtReason = two ? "Пойманы обе мафии" : "Мафия поймана: три подозрения";
+  const caughtReason = two ? "Пойманы обе мафии" : "Мафия поймана: три выстрела";
   if (g.size === 3) {
     if (mafiaWins) end = { winner: "mafia", reason: `Мафия выбила ${out} из 3` };
     else if (allCaught) end = { winner: "city", reason: caughtReason };
@@ -282,7 +286,7 @@ function resolve(g, cityChoice, revoteVotes) {
   g.history.push({
     n: g.actionNo, circle: g.circle,
     protect, shot, shooter: shotBy, proposals, susp, votes, guesses, revote: g.revote ? { candidates: g.revote.candidates, votes: revoteVotes || {} } : null,
-    cityChoice, dB, dP, eliminated, caught: two ? caughtNow : [],
+    cityChoice, cityShot, dB, dP, eliminated, caught: two ? caughtNow : [],
     after: { B: { ...g.B }, P: { ...g.P } },
   });
   // число голосов против каждого — видят все (решение Оксаны 29.11); кто за кого — тайна
@@ -363,6 +367,11 @@ export function playerView(g, pid, inputs) {
       end: g.end, roles: g.roles, B: g.B, P: g.P, history: g.history.map((h) => histPublic(g, h)), result: g.result, talk: talkFor(g, inputs) };
   }
   const view = { ...base, result: g.result, talk: talkFor(g, inputs) };
+  // Открытые карты в живой игре (решения Оксаны 02.12 и 04.12): у всех на картах видны общие метки
+  // (выстрел мафии и подозрение детектива выглядят одинаково), защита доктора, защищённая метка (зачёркнутая + плюс),
+  // метки города C, голоса последнего голосования квадратиками, выбывшие.
+  // Тайной остаются: от кого метка, кто за кого голосовал, догадки мирных, роли.
+  if (Object.keys(g.roles || {}).length) view.table = publicTable(g);
   if (me) {
     const last = g.history[g.history.length - 1];
     view.me = {
@@ -375,9 +384,9 @@ export function playerView(g, pid, inputs) {
       suspectedLast: !!(last && last.dP[pid] && g.stage === "result"),
       // личный знак «В тебя стреляли — доктор спас» (решение Оксаны 28.11): счёт не меняется,
       // кто спас и спасал ли от подозрения — не показывается
-      savedLast: !!(last && last.shot === pid && last.protect === pid && g.stage === "result"),
+      savedLast: !!(last && (last.shot === pid || last.susp === pid) && last.protect === pid && g.stage === "result"),
       // «Тебя подозревали — доктор спас» (решение Оксаны 30.11: показывать — игрок видит всё, что случилось с ним)
-      suspSavedLast: !!(last && last.protect === pid && (last.susp === pid || last.cityChoice === pid) && g.stage === "result"),
+      suspSavedLast: !!(last && last.protect === pid && last.cityChoice === pid && g.stage === "result"),
     };
     if (g.stage === "action" && g.roles[pid] && !isGhost(g, pid)) {
       view.voteTargets = voteOpen(g) ? voteTargets(g, pid) : [];
@@ -409,9 +418,32 @@ export function playerView(g, pid, inputs) {
   return view;
 }
 
+export function publicTable(g) {
+  const marks = {}, votes = {}, cc = {};
+  g.players.forEach((p) => { marks[p.id] = []; });
+  (g.history || []).forEach((h) => {
+    g.players.forEach((p) => {
+      const id = p.id, m = marks[id];
+      // Оксана 04.12: выстрел мафии и подозрение детектива — одна общая метка «h», от кого — не видно;
+      // защищённое доктором попадание — «hs» (зачёркнутая метка и плюс), защита без попадания — «p».
+      const hits = (h.shot === id ? 1 : 0) + (h.susp === id ? 1 : 0);
+      if (h.protect === id) { if (hits) for (let k = 0; k < hits; k++) m.push("hs"); else m.push("p"); }
+      else for (let k = 0; k < hits; k++) m.push("h");
+      // подозрение города «c»; третье подряд на одном превращается в выстрел «h» (Оксана 04.12)
+      if (h.cityChoice === id && h.protect !== id) {
+        cc[id] = (cc[id] || 0) + 1; m.push("c");
+        if (cc[id] === 3) { for (let k = 0; k < 3; k++) m.splice(m.lastIndexOf("c"), 1); m.push("h"); cc[id] = 0; }
+      }
+    });
+  });
+  const last = (g.history || [])[g.history.length - 1];
+  if (last && last.votes) Object.values(last.votes).forEach((t) => { if (t) votes[t] = (votes[t] || 0) + 1; });
+  return { marks, votes, lastN: last ? last.n : 0 };
+}
+
 function histPublic(g, h) {
   return { n: h.n, circle: h.circle, protect: h.protect, shot: h.shot, shooter: h.shooter, proposals: h.proposals, caught: h.caught, susp: h.susp, votes: h.votes, guesses: h.guesses, revote: h.revote,
-    cityChoice: h.cityChoice, eliminated: h.eliminated, after: h.after };
+    cityChoice: h.cityChoice, cityShot: h.cityShot || null, eliminated: h.eliminated, after: h.after };
 }
 
 export function hostView(g, inputs) {
