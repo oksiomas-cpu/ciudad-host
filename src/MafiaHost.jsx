@@ -572,15 +572,7 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
             <span style={{ color: BLACK }}>👻 Выбыл</span>
           </div>
         ) : null}
-        {incoming && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, justifyContent: "center", marginTop: 6 }}>
-            {Object.keys(MARK).filter((k) => incoming[k]).map((k) => (
-              <span key={k} title={MARK[k].label} style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 15, padding: "2px 7px", borderRadius: 12, background: "#fff", border: `1.5px solid ${BLACK}`, fontWeight: 800, color: BLACK }}>
-                <Badge t={MARK[k].b} size={20} />{incoming[k] > 1 ? `×${incoming[k]}` : ""}
-              </span>
-            ))}
-          </div>
-        )}
+        {/* второй ряд «что нажимают сейчас» убран (Оксана 05.12): на карте только то, что уже случилось */}
         {task && <div style={{ marginTop: 6, fontSize: 13.5, fontWeight: 700, lineHeight: 1.3, padding: "4px 6px", borderRadius: 8, background: task.ok ? "#e3f6ef" : task.wait ? "#fff4d6" : "#f1f4f1", color: BLACK }}>{task.text}</div>}
     </div>
   );
