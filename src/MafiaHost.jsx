@@ -157,7 +157,8 @@ export default function MafiaHost({ onBack }) {
 
   const pl = h.stage === "lobby" ? lobby : h.players;
   const nm = (id) => playerName(pl.find((p) => p.id === id));
-  const ghost = (id) => (h.ghosts || []).includes(id);
+  // пойманная мафия при одной мафии в конце партии тоже показывается выбывшей (Оксана 04.12)
+  const ghost = (id) => (h.ghosts || []).includes(id) || (h.stage === "end" && h.roles && h.roles[id] === "mafia" && ((h.B || {})[id] || 0) >= 3);
   const dealt = Object.keys(h.roles || {}).length > 0;
   const errBox = err ? <p style={{ ...pHint, color: C.raspberry }}>{err}</p> : null;
   const myPultLink = conn.demo ? `${PLAYER_SITE}/?mafia&code=${conn.code}&pid=${conn.demo.playerId}&k=${conn.demo.key}` : null;
@@ -206,13 +207,14 @@ export default function MafiaHost({ onBack }) {
   }
   const justOut = showLast ? (last.eliminated || []) : [];
   const speaker = h.stage === "circle" && !h.circleDone ? h.order[h.speakerIdx] : null;
-  // Метки на картах — как у игроков (Оксана 04.12): выстрел мафии и подозрение детектива — одна общая метка, от кого — не видно;
-  // защищённая метка — зачёркнутая + плюс; защита без метки — плюс; C — город; голоса квадратиками
+  // Метки на картах ведущего (Оксана 04.12, вечер): ведущий видит источник — мафия красный кружок, детектив чёрный D,
+  // город — квадратик C, три C = выстрел города; снятое доктором — зачёркнуто + зелёный плюс. У игроков источник не виден.
   const marksOf = (pid) => { const out = []; (h.history || []).forEach((x) => {
-    const hits = (x.shot === pid ? 1 : 0) + (x.susp === pid ? 1 : 0);
-    if (x.protect === pid) { if (hits) for (let k = 0; k < hits; k++) out.push("hs"); else out.push("p"); }
-    else for (let k = 0; k < hits; k++) out.push("h");
-    if (x.cityChoice === pid && x.protect !== pid) { out.push("c"); if (x.cityShot === pid) { for (let k = 0; k < 3; k++) out.splice(out.lastIndexOf("c"), 1); out.push("h"); } } }); return out; };
+    const pr = x.protect === pid;
+    if (x.shot === pid) out.push(pr ? "ws" : "w");
+    if (x.susp === pid) out.push(pr ? "ds" : "d");
+    if (pr && x.shot !== pid && x.susp !== pid) out.push("p");
+    if (x.cityChoice === pid && !pr) { out.push("c"); if (x.cityShot === pid) { for (let k = 0; k < 3; k++) { const i = out.lastIndexOf("c"); if (i >= 0) out.splice(i, 1); } out.push("cs"); } } }); return out; };
   const lastH = h.history && h.history.length ? h.history[h.history.length - 1] : null;
   const votesOn = {}; if (lastH && lastH.votes) Object.values(lastH.votes).forEach((t) => { if (t) votesOn[t] = (votesOn[t] || 0) + 1; });
   const docCycle = (h.docCycle || []).filter((x) => (h.alive || []).includes(x));
@@ -405,6 +407,7 @@ ru: `Сейчас за столом: ${stand.map((id) => `${nm(id)} — ${ruStan
 es: `¡Cuidado, ${nm(id)}! Ya tienes dos disparos: con uno más quedas fuera del juego.`,
 ru: `Осторожно, ${nm(id)}! У тебя уже два выстрела: ещё один — и ты выбываешь.` }));
 const chronicle = <>
+<div style={{ margin: "6px 0 10px", padding: "8px 12px", borderRadius: 10, background: "#f1f4f1", fontSize: 15, color: BLACK }}>🔒 Только для тебя, вслух не читать: мафия стреляла в <b style={{ color: RED }}>{X.shot ? nm(X.shot) : "—"}</b> · детектив стрелял в <b>{X.susp ? nm(X.susp) : "—"}</b> · доктор защитил <b style={{ color: GREEN }}>{X.protect ? nm(X.protect) : "—"}</b></div>
 <Line>📰 Читай по строчкам, пока игроки рассматривают метки на своих картах:</Line>
 {chron.map((c, i) => <Say key={"ch" + i} es={c.es} ru={c.ru} />)}
 </>;
@@ -434,7 +437,7 @@ const chronicle = <>
         <span style={{ fontSize: 12, color: C.inkSoft }}>видишь только ты</span>
       </div>
       <Legend />
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>На карте: два счётчика (выстрелы и подозрения города), под ними метки по порядку действий, квадратики — голоса последнего голосования. Внизу карты — что игрок делает сейчас.</div>}
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Видишь только ты: кто стрелял — мафия (красный) или детектив (чёрный D). Игроки видят просто выстрел. На карте: сколько выстрелов из трёх, под этим метки по порядку действий, квадратики — голоса последнего голосования. Внизу карты — что игрок делает сейчас.</div>}
       {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
@@ -484,8 +487,8 @@ const chronicle = <>
   return (
     <div className="mf-page mf-host"><div className="mf-wrap">
       {header}{stepper}
-      {now}
       {table}
+      {now}
       {roomBlock}
       {talk}
       {history}
@@ -498,13 +501,15 @@ const chronicle = <>
 const RED = "#d8342c", BLACK = "#14221d", GREEN = "#1f7a4d", BLUE = "#2f6db5", HIT = "#6b4a3a";
 function Badge({ t, size = 22 }) {
   const base = { display: "inline-grid", placeItems: "center", width: size, height: size, borderRadius: "50%", fontStyle: "normal", fontWeight: 800, fontSize: Math.round(size * 0.58), fontFamily: "system-ui, sans-serif", lineHeight: 1, verticalAlign: "middle", flexShrink: 0 };
-  if (t === "w") return <i title="рана" style={{ ...base, background: RED }} />;
+  if (t === "w") return <i title="выстрел мафии" style={{ ...base, background: RED }} />;
   if (t === "s") return <i title="подозрение" style={{ ...base, background: BLACK }} />;
   if (t === "p") return <i title="защита доктора" style={{ ...base, background: GREEN, color: "#fff" }}>+</i>;
   if (t === "saved") return <span title="выстрел, но доктор спас" style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: RED, opacity: 0.45 }} /><i style={{ position: "absolute", left: -2, right: -2, top: size / 2 - 1.5, height: 3, background: BLACK, transform: "rotate(-35deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>;
   if (t === "h") return <i title="выстрел: мафии или детектива — не видно" style={{ ...base, background: HIT }} />;
   if (t === "hs") return <span title="выстрел, но доктор защитил" style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: HIT, opacity: 0.45 }} /><i style={{ position: "absolute", left: -2, right: -2, top: "45%", height: 3, background: BLACK, transform: "rotate(-40deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>;
-  if (t === "d") return <i title="метка детектива" style={{ ...base, background: BLACK, color: "#fff" }}>D</i>;
+  if (t === "ws" || t === "ds") { const dd = t === "ds"; return <span title={dd ? "выстрел детектива, доктор защитил" : "выстрел мафии, доктор защитил"} style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: dd ? BLACK : RED, color: "#fff", opacity: 0.4 }}>{dd ? "D" : ""}</i><i style={{ position: "absolute", left: -2, right: -2, top: "45%", height: 3, background: BLACK, transform: "rotate(-40deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>; }
+  if (t === "cs") return <i title="три подозрения города = выстрел города" style={{ ...base, background: "#5b6670", color: "#fff" }}>C</i>;
+  if (t === "d") return <i title="выстрел детектива" style={{ ...base, background: BLACK, color: "#fff" }}>D</i>;
   if (t === "c") return <i title="метка города" style={{ ...base, background: BLACK, color: "#fff", borderRadius: 5 }}>C</i>;
   if (t === "v") return <i title="голос" style={{ ...base, width: size * 0.7, height: size * 0.7, borderRadius: 4, border: `3px solid ${BLACK}`, background: "#fff" }} />;
   if (t === "g") return <i title="догадка мирного" style={{ ...base, background: "#fff", border: `2.5px solid ${BLACK}`, color: BLACK }}>?</i>;
@@ -513,17 +518,19 @@ function Badge({ t, size = 22 }) {
   return null;
 }
 function Counters({ B, P }) {
-  const one = (t, n, label) => <span title={label} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 14, border: `1.5px solid ${n ? BLACK : "#c9d6cc"}`, background: "#fff", fontWeight: 800, fontSize: 17, color: BLACK }}><Badge t={t} size={18} />{n}</span>;
-  return <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 4 }}>{one("w", B || 0, "выстрелы")}{one("s", P || 0, "подозрения города")}</div>;
+  return <div style={{ marginTop: 4, fontSize: 15, fontWeight: 800, color: BLACK, lineHeight: 1.35, textAlign: "center" }}>
+    <div style={{ color: (B || 0) >= 2 ? RED : BLACK }}>Выстрелы: {B || 0} из 3</div>
+    <div style={{ fontWeight: 600, fontSize: 13.5 }}>Подозрения города: {P || 0} из 3</div>
+  </div>;
 }
 
 const th = { fontSize: 12, color: C.goldDeep, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" };
 
 // ---------- иконки меток (картинки позже нарисуем — меняются здесь) ----------
 const MARK = {
-  shot: { b: "w", label: "в него стреляют" },
+  shot: { b: "w", label: "в него стреляет мафия" },
   protect: { b: "p", label: "его защищают" },
-  susp: { b: "w", label: "в него стреляет детектив" },
+  susp: { b: "d", label: "в него стреляет детектив" },
   vote: { b: "v", label: "голоса города" },
   revote: { b: "v", label: "голоса переголосования" },
   guess: { b: "g", label: "догадки мирных" },
@@ -531,7 +538,7 @@ const MARK = {
 };
 
 function Legend() {
-  const entries = [["h", "выстрел (мафии или детектива — не видно)"], ["hs", "выстрел, но доктор защитил"], ["p", "защита доктора"], ["c", "подозрение города (три = один выстрел)"], ["w", "выстрелы (счётчик)"], ["s", "подозрения города (счётчик)"], ["v", "голос"], ["g", "догадка мирного"], ["q", "вопрос"], ["ghost", "выбыл"]];
+  const entries = [["w", "выстрел мафии"], ["d", "выстрел детектива"], ["ws", "выстрел мафии, доктор защитил"], ["ds", "выстрел детектива, доктор защитил"], ["p", "защита доктора"], ["c", "подозрение города"], ["cs", "три подозрения города = выстрел"], ["v", "голос"], ["g", "догадка мирного"], ["q", "вопрос"], ["ghost", "выбыл"]];
   return <div className="mf-legend" style={{ fontSize: 13, gap: "6px 12px" }}>{entries.map(([t, label]) => <span key={label} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Badge t={t} size={18} /> {label}</span>)}</div>;
 }
 
@@ -562,8 +569,8 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
         {dealt && <MarkRow marks={marks} votes={votes} />}
         {(gained && (gained.B || gained.P)) || out ? (
           <div style={{ marginTop: 4, fontSize: 16, fontWeight: 800 }}>
-            {gained && gained.B ? <span style={{ color: RED, display: "inline-flex", alignItems: "center", gap: 3 }}>+{gained.B}<Badge t="w" size={18} /></span> : null}
-            {gained && gained.P ? <span style={{ color: BLACK, display: "inline-flex", alignItems: "center", gap: 3, marginLeft: 6 }}>+{gained.P}<Badge t="s" size={18} /></span> : null}
+            {gained && gained.B ? <span style={{ color: RED }}>+{gained.B} {gained.B === 1 ? "выстрел" : "выстрела"}</span> : null}
+            {gained && gained.P ? <span style={{ color: BLACK, marginLeft: 6 }}>+{gained.P} подозрение</span> : null}
             {out ? <span style={{ color: BLACK, marginLeft: 6 }}>👻 Выбыл</span> : null}
           </div>
         ) : null}
