@@ -207,14 +207,9 @@ export default function MafiaHost({ onBack }) {
   }
   const justOut = showLast ? (last.eliminated || []) : [];
   const speaker = h.stage === "circle" && !h.circleDone ? h.order[h.speakerIdx] : null;
-  // Метки на картах ведущего (Оксана 04.12, вечер): ведущий видит источник — мафия красный кружок, детектив чёрный D,
-  // город — квадратик C, три C = выстрел города; снятое доктором — зачёркнуто + зелёный плюс. У игроков источник не виден.
-  const marksOf = (pid) => { const out = []; (h.history || []).forEach((x) => {
-    const pr = x.protect === pid;
-    if (x.shot === pid) out.push(pr ? "ws" : "w");
-    if (x.susp === pid) out.push(pr ? "ds" : "d");
-    if (pr && x.shot !== pid && x.susp !== pid) out.push("p");
-    if (x.cityChoice === pid && !pr) { out.push("c"); if (x.cityShot === pid) { for (let k = 0; k < 3; k++) { const i = out.lastIndexOf("c"); if (i >= 0) out.splice(i, 1); } out.push("cs"); } } }); return out; };
+  // Метки на картах ведущего — считает движок (Оксана 05.12): w мафия, d детектив, cs выстрел города, c подозрение,
+  // ws/ds/css — выстрел, снятый доктором (зачёркнут + плюс), p — защита, которой нечего было снимать
+  const marksOf = (pid) => (h.marks && h.marks[pid]) || [];
   const lastH = h.history && h.history.length ? h.history[h.history.length - 1] : null;
   const votesOn = {}; if (lastH && lastH.votes) Object.values(lastH.votes).forEach((t) => { if (t) votesOn[t] = (votesOn[t] || 0) + 1; });
   const docCycle = (h.docCycle || []).filter((x) => (h.alive || []).includes(x));
@@ -370,15 +365,22 @@ const chron = [];
 // Оксана 04.12: вслух не говорим, кто стрелял — мафия или детектив; порядок строк — по местам за столом
 const hitN = {}; [X.shot, X.susp].forEach((id) => { if (id) hitN[id] = (hitN[id] || 0) + 1; });
 pl.map((p) => p.id).filter((id) => hitN[id]).forEach((id) => {
-const n = hitN[id];
-if (id === X.protect) chron.push({
-es: `${nm(id)} recibe ${disparos(n)}, pero el doctor ha llegado a tiempo. En su tarjeta: ${n === 1 ? "un disparo tachado" : `${disparos(n)} tachados`} y la marca verde del doctor.`,
-ru: `${nm(id)} получает ${vystr(n)}, но доктор успел. На карте: ${n === 1 ? "зачёркнутый выстрел" : "зачёркнутые выстрелы"} и зелёный плюс доктора.` });
-else chron.push({ es: `${nm(id)} recibe ${disparos(n)}.`, ru: `${nm(id)} получает ${vystr(n)}.` });
+chron.push({ es: `${nm(id)} recibe ${disparos(hitN[id])}.`, ru: `${nm(id)} получает ${vystr(hitN[id])}.` });
 });
-if (X.protect && !hitN[X.protect]) chron.push({
+// Оксана 05.12: доктор снимает один выстрел — этого действия (и выстрел города тоже) или прошлого; строка после голосования
+const docLines = [];
+if (X.protect) {
+{ const chron = docLines;
+if (X.heal && X.heal !== "past") chron.push({
+es: `El doctor ha llegado a tiempo: le quita un disparo a ${nm(X.protect)}. En su tarjeta: un disparo tachado y la marca verde del doctor.`,
+ru: `Доктор успел: снимает с ${nm(X.protect)} один выстрел. На карте: зачёркнутый выстрел и зелёный плюс доктора.` });
+else if (X.heal === "past") chron.push({
+es: `El doctor ha curado a ${nm(X.protect)}: le quita un disparo anterior. En su tarjeta: un disparo tachado y la marca verde del doctor.`,
+ru: `Доктор вылечил ${nm(X.protect)}: снимает один прошлый выстрел. На карте: зачёркнутый выстрел и зелёный плюс доктора.` });
+else chron.push({
 es: `El doctor ha protegido a ${nm(X.protect)}. En su tarjeta: la marca verde del doctor.`,
 ru: `Доктор защитил ${nm(X.protect)}. На карте: зелёный плюс доктора.` });
+} }
 const vc = {}; Object.values(X.votes || {}).forEach((t) => { if (t) vc[t] = (vc[t] || 0) + 1; });
 const vIds = Object.keys(vc).sort((a, b) => vc[b] - vc[a]);
 if (!res.voteHeld) chron.push({ es: "En esta acción no ha habido votación.", ru: "В этом действии голосования не было." });
@@ -386,10 +388,7 @@ else {
 if (vIds.length) chron.push({
 es: `Votos de la ciudad: ${vIds.map((id) => `${nm(id)}, ${votos(vc[id])}`).join("; ")}.`,
 ru: `Голоса города: ${vIds.map((id) => `${nm(id)} — ${vc[id]}`).join("; ")}.` });
-if (res.cityChoice && res.cityChoice === X.protect) chron.push({
-es: `${nm(res.cityChoice)} tiene más votos, pero el doctor protegía a ${nm(res.cityChoice)}: no recibe la marca de la ciudad.`,
-ru: `Больше всех голосов у ${nm(res.cityChoice)}, но доктор защищал этого игрока: метки города нет.` });
-else if (res.cityChoice) chron.push({
+if (res.cityChoice) chron.push({
 es: `${nm(res.cityChoice)} tiene más votos y recibe la marca C de la ciudad.`,
 ru: `Больше всех голосов у ${nm(res.cityChoice)} — получает метку города C.` });
 else chron.push({ es: "No hay mayoría: nadie recibe la marca de la ciudad.", ru: "Большинства нет: метку города никто не получает." });
@@ -397,6 +396,7 @@ if (X.cityShot) chron.push({
 es: `${nm(X.cityShot)} ya tiene tres sospechas de la ciudad: se convierten en un disparo.`,
 ru: `У ${nm(X.cityShot)} три подозрения города — они превращаются в один выстрел.` });
 }
+docLines.forEach((d) => chron.push(d));
 const stand = (h.alive || []).filter((id) => (h.B[id] || 0) + (h.P[id] || 0) > 0);
 const sayStand = (id) => [h.B[id] ? disparos(h.B[id]) : null, h.P[id] ? `${sospechas(h.P[id])} de la ciudad` : null].filter(Boolean).join(" y ");
 const ruStand = (id) => [h.B[id] ? `выстрелов ${h.B[id]}` : null, h.P[id] ? `подозрений города ${h.P[id]}` : null].filter(Boolean).join(", ");
@@ -508,6 +508,7 @@ function Badge({ t, size = 22 }) {
   if (t === "h") return <i title="выстрел: мафии или детектива — не видно" style={{ ...base, background: HIT }} />;
   if (t === "hs") return <span title="выстрел, но доктор защитил" style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: HIT, opacity: 0.45 }} /><i style={{ position: "absolute", left: -2, right: -2, top: "45%", height: 3, background: BLACK, transform: "rotate(-40deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>;
   if (t === "ws" || t === "ds") { const dd = t === "ds"; return <span title={dd ? "выстрел детектива, доктор защитил" : "выстрел мафии, доктор защитил"} style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: dd ? BLACK : RED, color: "#fff", opacity: 0.4 }}>{dd ? "D" : ""}</i><i style={{ position: "absolute", left: -2, right: -2, top: "45%", height: 3, background: BLACK, transform: "rotate(-40deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>; }
+  if (t === "css") return <span title="выстрел города, доктор снял" style={{ display: "inline-flex", alignItems: "center", gap: 1 }}><span style={{ position: "relative", display: "inline-flex" }}><i style={{ ...base, background: "#5b6670", color: "#fff", opacity: 0.4 }}>C</i><i style={{ position: "absolute", left: -2, right: -2, top: "45%", height: 3, background: BLACK, transform: "rotate(-40deg)" }} /></span><i style={{ ...base, background: GREEN, color: "#fff" }}>+</i></span>;
   if (t === "cs") return <i title="три подозрения города = выстрел города" style={{ ...base, background: "#5b6670", color: "#fff" }}>C</i>;
   if (t === "d") return <i title="выстрел детектива" style={{ ...base, background: BLACK, color: "#fff" }}>D</i>;
   if (t === "c") return <i title="метка города" style={{ ...base, background: BLACK, color: "#fff", borderRadius: 5 }}>C</i>;
@@ -538,7 +539,7 @@ const MARK = {
 };
 
 function Legend() {
-  const entries = [["w", "выстрел мафии"], ["d", "выстрел детектива"], ["ws", "выстрел мафии, доктор защитил"], ["ds", "выстрел детектива, доктор защитил"], ["p", "защита доктора"], ["c", "подозрение города"], ["cs", "три подозрения города = выстрел"], ["v", "голос"], ["g", "догадка мирного"], ["q", "вопрос"], ["ghost", "выбыл"]];
+  const entries = [["w", "выстрел мафии"], ["d", "выстрел детектива"], ["c", "подозрение города"], ["cs", "три подозрения города = выстрел"], ["ws", "доктор снял выстрел мафии"], ["ds", "доктор снял выстрел детектива"], ["css", "доктор снял выстрел города"], ["p", "доктор защитил, снимать было нечего"], ["v", "голос"], ["g", "догадка мирного"], ["q", "вопрос"], ["ghost", "выбыл"]];
   return <div className="mf-legend" style={{ fontSize: 13, gap: "6px 12px" }}>{entries.map(([t, label]) => <span key={label} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Badge t={t} size={18} /> {label}</span>)}</div>;
 }
 
