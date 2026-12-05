@@ -436,9 +436,6 @@ const chronicle = <>
         <h2 style={h2}>Стол ведущего</h2>
         <span style={{ fontSize: 12, color: C.inkSoft }}>видишь только ты</span>
       </div>
-      <Legend />
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Кто стрелял, видишь только ты. Три выстрела — выбыл. Пустые квадратики — голоса последнего голосования; три C — выстрел города.</div>}
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
       <div className="mf-host-grid" style={{ marginTop: 10 }}>
         {pl.map((p, seat) => (
           <PlayerCard key={p.id} identity={playerIdentity(p, seat)} name={playerName(p)} role={h.roles && h.roles[p.id]} ghost={ghost(p.id)}
@@ -452,6 +449,12 @@ const chronicle = <>
             onKick={h.stage === "lobby" ? () => cmd("kick", { playerId: p.id }) : null} />
         ))}
       </div>
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
+      <details className="mf-host-legend" style={{ marginTop: 8 }}>
+        <summary style={{ fontSize: 13, color: C.inkSoft, cursor: "pointer" }}>Что значат значки</summary>
+        <div style={{ marginTop: 6 }}><Legend /></div>
+        {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 6 }}>Кто стрелял, видишь только ты. Три выстрела — выбыл. Пустые квадратики — голоса последнего голосования; три C — выстрел города.</div>}
+      </details>
     </Block>
   );
 
@@ -487,12 +490,17 @@ const chronicle = <>
   return (
     <div className="mf-page mf-host"><div className="mf-wrap">
       {header}{stepper}
-      {table}
-      {now}
-      {roomBlock}
-      {talk}
-      {history}
-      {footer}
+      {/* Две колонки (Оксана 05.12): слева крупные карты, закреплены; справа весь текст ведущего, прокручивается */}
+      <div className={`mf-host-cols mf-host-n${Math.min(Math.max(pl.length, 3), 7)}`}>
+        <div className="mf-host-left">{table}</div>
+        <div className="mf-host-right">
+          {now}
+          {roomBlock}
+          {talk}
+          {history}
+          {footer}
+        </div>
+      </div>
     </div></div>
   );
 }
@@ -547,7 +555,7 @@ function Legend() {
 function MarkRow({ marks, votes }) {
   if (!marks.length && !votes) return null;
   return <div style={{ display: "flex", flexWrap: "wrap", gap: 4, justifyContent: "center", marginTop: 6, alignItems: "center" }}>
-    {marks.map((t, i) => <Badge key={i} t={t} size={24} />)}
+    {marks.map((t, i) => <Badge key={i} t={t} size={28} />)}
     {votes > 0 && <span title="голоса последнего голосования" style={{ display: "inline-flex", gap: 2, marginLeft: 4 }}>{Array.from({ length: votes }, (_, i) => <Badge key={i} t="v" size={20} />)}</span>}
   </div>;
 }
