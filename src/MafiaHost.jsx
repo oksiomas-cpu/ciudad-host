@@ -56,10 +56,13 @@ function Btn({ children, onClick, bg = C.gold, color = "#fff", disabled, style }
 const h2 = { fontSize: 17, fontWeight: 700, margin: "0 0 6px", color: C.ink };
 const pHint = { fontSize: 13, color: C.inkSoft, margin: "4px 0 0", lineHeight: 1.5 };
 
+// «A o B»; перед словом на o-/ho- по-испански «u»
+function oEs(names) { return names.reduce((acc, x, i) => i === 0 ? x : `${acc} ${/^h?o/i.test(x) ? "u" : "o"} ${x}`, ""); }
+
 const STEPS = [
-  { id: "lobby", label: "Лобби" }, { id: "c1", label: "Круг 1 · визитки" }, { id: "roles", label: "Ранжир" },
-  { id: "c2", label: "Круг 2 · «я не мафия»" }, { id: "action", label: "Действие" }, { id: "result", label: "Итог" },
-  { id: "c3", label: "Круг 3+ · вопросы" }, { id: "end", label: "Конец" },
+  { id: "lobby", label: "Entrada", ru: "сбор игроков" }, { id: "c1", label: "Ronda 1 · presentaciones", ru: "круг 1 · визитки" }, { id: "roles", label: "Roles", ru: "раздача ролей" },
+  { id: "c2", label: "Ronda 2 · «No soy de la mafia»", ru: "круг 2 · «я не мафия»" }, { id: "action", label: "Acción", ru: "действие" }, { id: "result", label: "Resultado", ru: "итог" },
+  { id: "c3", label: "Ronda 3+ · preguntas", ru: "круг 3+ · вопросы" }, { id: "end", label: "Fin", ru: "конец" },
 ];
 function stepOf(h) {
   if (!h) return "lobby";
@@ -121,7 +124,7 @@ export default function MafiaHost({ onBack }) {
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center", marginBottom: 16 }}>
       {STEPS.map((s) => {
         const on = s.id === cur;
-        return <span key={s.id} style={{ fontSize: 12.5, padding: "5px 10px", borderRadius: 20, background: on ? C.raspberry : C.card, color: on ? "#fff" : C.inkSoft, border: `1px solid ${on ? C.raspberry : C.line}`, fontWeight: on ? 700 : 400 }}>{s.label}</span>;
+        return <span key={s.id} style={{ fontSize: 12.5, padding: "5px 10px", borderRadius: 20, background: on ? C.raspberry : C.card, color: on ? "#fff" : C.inkSoft, border: `1px solid ${on ? C.raspberry : C.line}`, fontWeight: on ? 700 : 400, textAlign: "center", lineHeight: 1.25 }}><span lang="es">{s.label}</span><br /><span style={{ fontSize: 10.5, fontWeight: 400, opacity: 0.85 }}>{s.ru}</span></span>;
       })}
     </div>
   );
@@ -239,10 +242,12 @@ export default function MafiaHost({ onBack }) {
       </li>;
     })}
   </ol>;
-  const Script = ({ title, children }) => (
+  // Заголовок этапа (Оксана 05.12): крупно по-испански, русский мелко под ним
+  const Script = ({ title, ru, children }) => (
     <Block stripe={GREEN} style={{ border: `2px solid ${GREEN}` }}>
       <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: GREEN, textTransform: "uppercase" }}>🎙 Сценарий ведущего</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color: BLACK, margin: "4px 0 6px", lineHeight: 1.2 }}>{title}</div>
+      <div lang="es" style={{ fontSize: 24, fontWeight: 800, color: BLACK, margin: "4px 0 0", lineHeight: 1.2 }}>{title}</div>
+      {ru && <div style={{ fontSize: 14, color: "#5b6b62", margin: "2px 0 6px" }}>{ru}</div>}
       {errBox}
       {children}
     </Block>
@@ -254,7 +259,7 @@ export default function MafiaHost({ onBack }) {
   if (h.stage === "lobby") {
     const n = pl.length;
     pl.forEach((p) => { tasks[p.id] = { text: "✓ вошёл(а)", ok: true }; });
-    now = <Script title={`Сбор игроков · вошли ${n}`}>
+    now = <Script title={`Entran los jugadores · ${n}`} ru={`Сбор игроков · вошли ${n}`}>
       <Say es={`¡Hola a todos! Abrid vuestra consola de jugador y escribid el código ${conn.code}.`} ru={`Всем привет! Откройте пульт игрока («Живая игра») и введите код ${conn.code}.`} />
       <Line>Вошли: <b>{n ? list(pl.map((p) => p.id)) : "пока никого"}</b>. Нужно от 3 до 7 игроков.</Line>
       <Line>Когда все вошли — нажми кнопку. Начнётся круг 1: каждый представится.</Line>
@@ -281,7 +286,7 @@ export default function MafiaHost({ onBack }) {
     const sp = h.circleDone ? null : h.order[h.speakerIdx];
     const nextId = h.circleDone ? null : h.order[h.speakerIdx + 1];
     const spAsk = sp && h.asks && h.asks[sp];
-    now = <Script title={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(sp)}`}>
+    now = <Script title={h.circleDone ? `Ronda ${h.circle}: ya han hablado todos` : `Ronda ${h.circle} · habla ${nm(sp)}`} ru={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(sp)}`}>
       {h.speakerIdx === 0 && !h.circleDone && <Say es={intro.es} ru={intro.ru} />}
       <Line strong>Порядок выступления:</Line>
       <Order ids={h.order} cur={h.circleDone ? -1 : h.speakerIdx} done={idx} />
@@ -303,7 +308,7 @@ export default function MafiaHost({ onBack }) {
   } else if (h.stage === "roles") {
     const by = (r) => Object.keys(h.roles).filter((x) => h.roles[x] === r);
     pl.forEach((p) => { tasks[p.id] = { text: "смотрит свою роль в пульте", wait: true }; });
-    now = <Script title="Роли розданы">
+    now = <Script title="Reparto de roles" ru="Роли розданы">
       <Say es={`Ya tenéis los roles. Cada uno mira su consola en secreto. No digáis vuestro rol ni lo enseñéis.${by("mafia").length > 1 ? " Hay dos miembros de la mafia y se conocen." : ""} Si olvidáis vuestro rol, pulsad el botón de arriba.`} ru={`Роли розданы. Каждый тайно смотрит в пульт. Не говорите свою роль и не показывайте её.${by("mafia").length > 1 ? " Мафий двое, они знают друг друга." : ""} Если забыли роль — кнопка «Моя роль» вверху.`} />
       <Line>Только для тебя: мафия — <b>{list(by("mafia"))}</b>; доктор — <b>{list(by("doctor"))}</b>; детектив — <b>{list(by("detective"))}</b>{by("civil").length ? <>; мирные — <b>{list(by("civil"))}</b></> : null}.</Line>
       <Say es="Ahora, segunda ronda: cada uno dice por qué no es de la mafia y hace una pregunta." ru="Теперь второй круг: каждый говорит, почему он не мафия, и задаёт вопрос." />
@@ -320,7 +325,7 @@ export default function MafiaHost({ onBack }) {
       tasks[id] = waiting ? { text: `⏳ ${what}`, wait: true } : { text: `✅ нажал(а): ${what}`, ok: true };
     });
     const waitIds = h.pending;
-    now = <Script title={h.stage === "action" ? `Действие ${h.actionNo} · глаза в пульт` : `Переголосование: ${h.revote.candidates.map(nm).join(" или ")}`}>
+    now = <Script title={h.stage === "action" ? `Acción ${h.actionNo} · ojos en la consola` : `Desempate: ${oEs(h.revote.candidates.map(nm))}`} ru={h.stage === "action" ? `Действие ${h.actionNo} · глаза в пульт` : `Переголосование: ${h.revote.candidates.map(nm).join(" или ")}`}>
       {h.stage === "action"
         ? (voteOn
           ? <Say es={`Acción ${h.actionNo}. Primero, el voto de la ciudad: pulsad la tarjeta de quien creéis que es de la mafia. Después, el movimiento secreto de vuestro rol. Pulsad en silencio.`} ru={`Действие ${h.actionNo}. Сначала голос города: нажмите того, кого считаете мафией. Потом — тайный ход вашей роли. Нажимайте молча.`} />
@@ -415,7 +420,7 @@ const chronicle = <>
       {h.stage === "end" && <Block stripe={C.raspberry}><div style={{ textAlign: "center", fontSize: 26, fontWeight: 800 }}>{h.end.winner === "mafia" ? "🔫 Победила мафия" : "🏙 Победил город"}</div>
         <Say es={`${h.end.winner === "mafia" ? "¡Ha ganado la mafia!" : "¡Ha ganado la ciudad!"} La mafia era: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} ru={`${h.end.winner === "mafia" ? "Победила мафия!" : "Победил город!"} Мафия: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} />
         <div style={{ textAlign: "center", fontSize: 16, marginTop: 4 }}>Мафия: <b>{list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}</b>. {h.end.reason || ""}</div></Block>}
-      <Script title={h.stage === "end" ? "Конец партии · объяви" : `Итог действия ${h.actionNo} · объяви`}>
+      <Script title={h.stage === "end" ? "Fin de la partida" : `Resultado de la acción ${h.actionNo}`} ru={h.stage === "end" ? "Конец партии · объяви" : `Итог действия ${h.actionNo} · объяви`}>
         {chronicle}
         {res.eliminated.map((e) => <Say key={e.id} es={`${playerName(e)} queda fuera del juego. Su rol era: ${ROLE_ES[e.role]}. ${playerName(e)}, di: «Me han eliminado. Yo era…». Sigues hablando con nosotros, pero ya no votas.`} ru={`${playerName(e)} выбывает. Роль: ${ROLE[e.role].name.toLowerCase()}. ${playerName(e)}, скажи: «Меня выбили. Я был(а)…». Ты дальше говоришь с нами, но уже не голосуешь.`} />)}
         {(res.caught || []).map((e) => <Say key={"c" + e.id} es={`¡Hemos atrapado a un miembro de la mafia: ${playerName(e)}! El otro sigue en la mesa. ${playerName(e)} ya no dispara ni vota, pero sigue hablando, ahora abiertamente como mafia.`} ru={`Поймана мафия: ${playerName(e)}! Вторая мафия ещё за столом. ${playerName(e)} больше не стреляет и не голосует, но говорит — уже открыто, как мафия.`} />)}
