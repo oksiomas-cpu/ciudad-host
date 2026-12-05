@@ -484,7 +484,7 @@ const chronicle = <>
             onKick={h.stage === "lobby" ? () => cmd("kick", { playerId: p.id }) : null} />
         ))}
       </div>
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}{(h.protectReq || []).length ? <> · просят защиты: <b>{h.protectReq.map(nm).join(", ")}</b></> : null}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}{(h.protectReq || []).length ? <> · просят защиты: <b>{h.protectReq.map(nm).join(", ")}</b></> : null}. Себя — кроме первого действия и не подряд; без просьбы никого два действия подряд; по просьбе — вне очереди и даже подряд, раз за круг.</div>}
       <details className="mf-host-legend" style={{ marginTop: 8 }}>
         <summary style={{ fontSize: 13, color: C.inkSoft, cursor: "pointer" }}>Что значат значки</summary>
         <div style={{ marginTop: 6 }}><Legend /></div>
