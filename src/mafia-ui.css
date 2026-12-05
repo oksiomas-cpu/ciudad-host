@@ -143,3 +143,4 @@
   .mf-host-left .mf-host-name { font-size: 19px !important; }
   .mf-host-left .mf-host-role { font-size: 14px; }
 }
+.mf-arch-grid .mf-avatar { --avatar-size: 72px; }

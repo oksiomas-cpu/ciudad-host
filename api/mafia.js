@@ -44,6 +44,22 @@ function flatToObj(flat) {
 
 const K = (code) => `mafia:${code}`;
 async function getGame(code) { const v = await cmd(["GET", K(code)]); return v ? JSON.parse(v) : null; }
+
+// ---------- АРХИВ ПАРТИЙ (Оксана 05.12): партия хранится без срока ----------
+// mafiaarch:g:{id} — запись партии (то, что видит ведущий: игроки, роли, метки, история, разговор);
+// mafiaarch:list — список (сортировка по времени конца); mafiaarch:hks — ключи ведущих, которым открыт архив.
+// Сама партия (mafia:{code}) по-прежнему живёт 12 часов. Пробные партии сами в архив не попадают.
+const AK = "mafiaarch";
+async function archiveGame(g, inputs, players) {
+  const id = g.archived || `${g.code}-${g.created}`;
+  const { hostKey, ...rest } = M.hostView(g, inputs);
+  const rec = { id, savedAt: Date.now(), finished: g.end ? (g.endedAt || Date.now()) : null, game: { ...rest, players } };
+  await cmd(["SET", `${AK}:g:${id}`, JSON.stringify(rec)]);
+  await cmd(["ZADD", `${AK}:list`, String(g.created || Date.now()), id]);
+  await cmd(["SADD", `${AK}:hks`, g.hostKey]);
+  return id;
+}
+async function archiveAllowed(key) { return !!key && Number(await cmd(["SISMEMBER", `${AK}:hks`, String(key)])) === 1; }
 async function setGame(g) { await cmd(["SET", K(g.code), JSON.stringify(g), "EX", String(TTL)]); }
 async function getPlayers(code) {
   const o = flatToObj(await cmd(["HGETALL", `${K(code)}:pl`]));
@@ -119,6 +135,7 @@ export default async function handler(req, res) {
       while (tries < 20 && (await cmd(["EXISTS", K(c)])));
       const g = M.newGame(c, rid(12));
       await setGame(g);
+      await cmd(["SADD", `${AK}:hks`, g.hostKey]);
       return res.status(200).json({ ok: true, hostKey: g.hostKey, host: M.hostView(g, {}), players: [] });
     }
 
@@ -136,6 +153,26 @@ export default async function handler(req, res) {
       for (const p of list) await cmd(["HSET", `${K(c)}:pl`, p.id, JSON.stringify(p)]);
       await cmd(["EXPIRE", `${K(c)}:pl`, String(TTL)]);
       return res.status(200).json({ ok: true, code: c, hostKey: g.hostKey, playerId: me.id, key: me.key, name: me.name });
+    }
+
+    // ---------- архив партий (только для ведущего: ключ любой его настоящей комнаты) ----------
+    if (action === "archive_list" || action === "archive_get") {
+      const keys = (Array.isArray(body.keys) ? body.keys : [body.archKey]).map(String).slice(0, 40);
+      let okKey = false;
+      for (const k of keys) { if (await archiveAllowed(k)) { okKey = true; break; } }
+      if (!okKey) return res.status(200).json({ ok: false, error: "Архив открывается только на пульте ведущего" });
+      if (action === "archive_get") {
+        const v = await cmd(["GET", `${AK}:g:${String(body.id || "")}`]);
+        return res.status(200).json(v ? { ok: true, rec: JSON.parse(v) } : { ok: false, error: "Такой партии в архиве нет" });
+      }
+      const ids = (await cmd(["ZRANGE", `${AK}:list`, "0", "199", "REV"])) || [];
+      const items = [];
+      for (const id of ids) {
+        const v = await cmd(["GET", `${AK}:g:${id}`]); if (!v) continue;
+        const { game: x, finished, savedAt } = JSON.parse(v);
+        items.push({ id, created: x.created, finished, savedAt, demo: !!x.demo, size: x.players.length, players: x.players.map((p) => p.name), winner: x.end ? x.end.winner : null, actions: (x.history || []).length });
+      }
+      return res.status(200).json({ ok: true, items });
     }
 
     if (!code) return res.status(200).json({ ok: false, error: "Нет кода игры" });
@@ -183,9 +220,10 @@ export default async function handler(req, res) {
         else if (inputs[f]) await delInput(code, f);
         else await putInput(code, f, { byHost: true, t: Date.now() });
       }
+      else if (action === "archive_save") { /* сохраняется ниже */ }
       else if (action === "close") r = M.closeAction(g, inputs, !!body.force);
       else if (action === "close_revote") r = M.closeRevote(g, inputs, !!body.force);
-      else if (action !== "state") r = { ok: false, error: "Неизвестное действие" };
+      else if (action !== "state" && action !== "archive_save") r = { ok: false, error: "Неизвестное действие" };
       if (action === "ask_for" || action === "req") inputs = await getInputs(code);
       if (r.ok && action !== "state" && action !== "kick" && action !== "ask_for" && action !== "req") {
         await setGame(g);
@@ -193,6 +231,16 @@ export default async function handler(req, res) {
       }
       const roster = g.stage === "lobby" ? (await getPlayers(code)).map(({ id, name }) => ({ id, name })) : g.players;
       const players = withPortraits(roster, g, inputs);
+      // архив: в конце настоящей партии — сам, один раз; по кнопке ведущего — в любой момент (в т. ч. пробную)
+      const wantArch = action === "archive_save" ? g.stage !== "lobby" : (g.stage === "end" && !g.demo && !g.archived);
+      if (wantArch) {
+        // сбой архива не должен ломать партию: игра идёт дальше, ведущий видит ошибку
+        try {
+          if (g.stage === "end" && !g.endedAt) g.endedAt = Date.now();
+          g.archived = await archiveGame(g, inputs, players);
+          await setGame(g);
+        } catch (e) { r = { ok: r.ok, error: "Архив: не сохранилось (" + e.message + ")" }; }
+      } else if (action === "archive_save") r = { ok: false, error: "В лобби сохранять нечего" };
       return res.status(200).json({ ok: r.ok, error: r.error, host: { ...M.hostView(g, inputs), players }, players });
     }
 

@@ -79,12 +79,14 @@ export default function MafiaHost({ onBack }) {
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState(5);
   const [copied, setCopied] = useState(false);
+  const [arch, setArch] = useState(null); // архив: null | "list" | id партии
 
   async function create(demo) {
     setBusy(true); setErr("");
     const d = await api(demo ? { action: "demo", size, name: "Оксана" } : { action: "create" });
     setBusy(false);
     if (!d.ok) { setErr(d.error || "Не получилось"); return; }
+    addArchKey(d.hostKey);
     const c = demo
       ? { code: d.code, hostKey: d.hostKey, demo: { playerId: d.playerId, key: d.key, name: d.name } }
       : { code: d.host.code, hostKey: d.hostKey };
@@ -112,6 +114,11 @@ export default function MafiaHost({ onBack }) {
     const t = setInterval(tick, 2000);
     return () => { dead = true; clearInterval(t); };
   }, [conn && conn.code]);
+  useEffect(() => { if (conn) addArchKey(conn.hostKey); }, [conn && conn.hostKey]);
+
+  // ---------- архив партий ----------
+  if (arch === "list") return <MafiaArchiveList onOpen={(id) => setArch(id)} onBack={() => setArch(null)} />;
+  if (arch) return <MafiaArchiveGame id={arch} onBack={() => setArch("list")} />;
 
   const header = (
     <header className="mf-header">
@@ -131,6 +138,8 @@ export default function MafiaHost({ onBack }) {
   const footer = (
     <div style={{ textAlign: "center", marginTop: 24 }}>
       <button onClick={onBack} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SERIF }}>← Выбрать другую игру</button>
+      <button onClick={() => setArch("list")} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SERIF, marginLeft: 16 }}>📚 Архив партий</button>
+      {conn && h && h.stage !== "lobby" && h.stage !== "end" && <button onClick={() => cmd("archive_save")} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SERIF, marginLeft: 16 }}>{h.archived ? "💾 Обновить в архиве" : "💾 Сохранить в архив сейчас"}</button>}
       {conn && <button onClick={() => { if (window.confirm("Закрыть эту партию на пульте?")) reset(); }} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SERIF, marginLeft: 16 }}>Сбросить партию</button>}
     </div>
   );
@@ -152,6 +161,11 @@ export default function MafiaHost({ onBack }) {
           {[3, 4, 5, 6, 7].map((n) => <button key={n} onClick={() => setSize(n)} style={{ flex: 1, padding: 10, borderRadius: 10, border: `1.5px solid ${size === n ? C.gold : C.line}`, background: size === n ? C.goldSoft : "#fff", fontFamily: SERIF, fontSize: 15, cursor: "pointer" }}>{n} игроков</button>)}
         </div>
         <Btn bg={C.goldDeep} disabled={busy} onClick={() => create(true)}>Начать пробную партию</Btn>
+      </Block>
+      <Block stripe={C.inkSoft}>
+        <h2 className="mf-label">📚 Архив партий</h2>
+        <p style={pHint}>Сыгранные партии: картинка карт в конце, кто что говорил по кругам, итог каждого действия. Партия попадает сюда сама, когда заканчивается.</p>
+        <Btn bg={C.inkSoft} onClick={() => setArch("list")}>Открыть архив</Btn>
       </Block>
       {footer}
     </div></div>
@@ -461,7 +475,10 @@ const chronicle = <>
         {h.stage === "result" && <>
           <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}><Bt es={`▶ Empezar la ronda ${h.circle + 1}`} ru={`Начать круг ${h.circle + 1}`} /></Btn>
         </>}
-        {h.stage === "end" && <><Say es="¡Gracias a todos por jugar y por hablar en español! En vuestra consola veis quién era quién y las palabras de la partida. ¡Hasta la próxima partida en La Ciudad de los Sentidos!" ru="Спасибо всем за игру и за то, что говорили по-испански! В пульте у каждого — кто был кем и слова партии. До следующей партии в Городе Чувств!" /><Btn bg={C.raspberry} onClick={reset}><Bt es="Nueva partida" ru="Новая партия" /></Btn></>}
+        {h.stage === "end" && <><Say es="¡Gracias a todos por jugar y por hablar en español! En vuestra consola veis quién era quién y las palabras de la partida. ¡Hasta la próxima partida en La Ciudad de los Sentidos!" ru="Спасибо всем за игру и за то, что говорили по-испански! В пульте у каждого — кто был кем и слова партии. До следующей партии в Городе Чувств!" /><div style={{ fontSize: 14, color: C.inkSoft, margin: "8px 0 0" }}>{h.archived ? "✓ Партия сохранена в архив" : h.demo ? "Пробная партия сама в архив не попадает." : "Сохраняю партию в архив…"}</div>
+          {!h.archived && h.demo && <Btn bg={C.inkSoft} disabled={busy} onClick={() => cmd("archive_save")}>💾 Сохранить пробную партию в архив</Btn>}
+          {h.archived && <Btn bg={C.inkSoft} onClick={() => setArch(h.archived)}>📚 Открыть партию в архиве</Btn>}
+          <Btn bg={C.raspberry} onClick={reset}><Bt es="Nueva partida" ru="Новая партия" /></Btn></>}
       </Script>
     </>;
   }
@@ -622,3 +639,195 @@ function PlayerCard({ identity, name, role, ghost, B, P, dealt, speaking, queueN
   );
 }
 
+
+// ============================================================
+// АРХИВ ПАРТИЙ (Оксана 05.12): партия сохраняется сама в конце (настоящая, не пробная)
+// или по кнопке ведущего. В архиве — ники игроков, с которыми они вошли, картинка карт
+// в конце (как на пульте ведущего), диалог по кругам (нажатые фразы), итог каждого действия.
+// Открывается только на пульте ведущего: ключи его комнат лежат в этом браузере.
+// ============================================================
+const ARCH_KEYS = "mafia_arch_v1";
+export function archKeys() { try { return JSON.parse(localStorage.getItem(ARCH_KEYS)) || []; } catch (e) { return []; } }
+export function addArchKey(k) { if (!k) return; try { const a = archKeys().filter((x) => x !== k); a.unshift(k); localStorage.setItem(ARCH_KEYS, JSON.stringify(a.slice(0, 30))); } catch (e) { /* ничего */ } }
+const fmtDate = (t) => new Date(t).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+const fmtTime = (t) => new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const ROLE_RU = { mafia: "мафия", doctor: "доктор", detective: "детектив", civil: "мирный" };
+
+function ArchHeader({ onBack, back }) {
+  return (
+    <header className="mf-header">
+      <div><div className="mf-kicker">La Ciudad de los Sentidos</div><h1>Мафия · Архив партий</h1></div>
+      <button onClick={onBack} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", fontFamily: SERIF, fontSize: 14, cursor: "pointer", color: C.ink }}>{back}</button>
+    </header>
+  );
+}
+
+export function MafiaArchiveList({ onOpen, onBack }) {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState("");
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const keys = archKeys();
+      if (!keys.length) { setItems([]); return; }
+      const d = await api({ action: "archive_list", keys });
+      if (d.ok) setItems(d.items); else { setErr(d.error || "Не получилось"); setItems([]); }
+    })();
+  }, []);
+  const shown = (items || []).filter((x) => demo || !x.demo);
+  return (
+    <div className="mf-page mf-host"><div className="mf-wrap">
+      <ArchHeader onBack={onBack} back="← К пульту" />
+      <Block stripe={C.gold}>
+        {items === null && <div>Загружаю архив…</div>}
+        {err && <p style={{ ...pHint, color: C.raspberry }}>{err}</p>}
+        {items && !shown.length && !err && <div style={{ fontSize: 15 }}>Пока здесь пусто. Партия попадает сюда сама, когда заканчивается.</div>}
+        {shown.map((x) => (
+          <button key={x.id} onClick={() => onOpen(x.id)} style={{ all: "unset", cursor: "pointer", display: "block", width: "100%", boxSizing: "border-box", padding: "12px 4px", borderBottom: `1px solid ${C.line}` }}>
+            <div style={{ fontSize: 17, fontWeight: 800, color: C.ink }}>{fmtDate(x.created)}, {fmtTime(x.created)}{x.demo ? " · пробная" : ""}</div>
+            <div style={{ fontSize: 14.5, color: C.inkSoft, marginTop: 2 }}>{x.size} игроков: {x.players.join(", ")} · {x.winner === "mafia" ? "победила мафия" : x.winner === "city" ? "победил город" : "не закончена"} · действий: {x.actions}</div>
+          </button>
+        ))}
+        {(items || []).some((x) => x.demo) && <label style={{ display: "block", marginTop: 10, fontSize: 13, color: C.inkSoft }}><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> показывать пробные партии</label>}
+      </Block>
+    </div></div>
+  );
+}
+
+function gameText(g) {
+  const nm = (id) => playerName(g.players.find((p) => p.id === id)) || "—";
+  const out = [`Мафия · партия ${fmtDate(g.created)}, ${fmtTime(g.created)} · ${g.players.length} игроков`,
+    `Итог: ${g.end ? (g.end.winner === "mafia" ? "победила мафия" : "победил город") + " — " + g.end.reason : "не закончена"}`,
+    "Роли: " + g.players.map((p) => `${playerName(p)} — ${ROLE_RU[g.roles[p.id]] || "?"}`).join(", "), ""];
+  const circles = [...new Set([...(g.talk || []).map((x) => x.circle), ...(g.history || []).map((h) => h.circle)])].sort((a, b) => a - b);
+  circles.forEach((c) => {
+    out.push(`— Круг ${c} —`);
+    (g.talk || []).filter((x) => x.circle === c).forEach((x) => out.push(`${nm(x.who)}${x.kind === "ask" ? ` → ${nm(x.to)} (вопрос)` : x.kind === "answer" ? ` → ${nm(x.to)} (ответ)` : ""}: ${x.es}${x.ru ? `  [${x.ru}]` : ""}`));
+    (g.history || []).filter((h) => h.circle === c).forEach((h) => {
+      const v = Object.entries(h.votes || {}).filter(([, b]) => b).map(([a, b]) => `${nm(a)}→${nm(b)}`).join(", ");
+      const rv = h.revote ? Object.entries(h.revote.votes || {}).filter(([, b]) => b).map(([a, b]) => `${nm(a)}→${nm(b)}`).join(", ") : "";
+      out.push(`Действие ${h.n}: доктор защитил ${h.protect ? nm(h.protect) : "—"}; мафия стреляла в ${h.shot ? nm(h.shot) : "—"}; детектив стрелял в ${h.susp ? nm(h.susp) : "—"}; голоса: ${v || "нет"}${rv ? `; переголосование: ${rv}` : ""}; город выбрал: ${h.cityChoice ? nm(h.cityChoice) : "никого"}; выбыли: ${(h.eliminated || []).map(nm).join(", ") || "никто"}`);
+    });
+    out.push("");
+  });
+  return out.join("\n");
+}
+
+export function MafiaArchiveGame({ id, onBack }) {
+  const [rec, setRec] = useState(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState(() => new Set());
+  const [saving, setSaving] = useState(false);
+  const frame = React.useRef(null);
+  useEffect(() => {
+    (async () => {
+      const d = await api({ action: "archive_get", keys: archKeys(), id });
+      if (d.ok) setRec(d.rec); else setErr(d.error || "Не получилось");
+    })();
+  }, [id]);
+  const wrap = (body) => <div className="mf-page mf-host"><div className="mf-wrap"><ArchHeader onBack={onBack} back="← К списку партий" />{body}</div></div>;
+  if (err) return wrap(<Block stripe={C.raspberry}><p style={{ color: C.raspberry }}>{err}</p></Block>);
+  if (!rec) return wrap(<Block stripe={C.gold}>Загружаю партию…</Block>);
+  const g = rec.game, pl = g.players, n = pl.length;
+  const nm = (pid) => playerName(pl.find((p) => p.id === pid)) || "—";
+  const ghost = (pid) => (g.ghosts || []).includes(pid) || (g.stage === "end" && g.roles[pid] === "mafia" && ((g.B || {})[pid] || 0) >= 3);
+  const lastH = (g.history || [])[g.history.length - 1];
+  const votesOn = {}; if (lastH && lastH.votes) Object.values(lastH.votes).forEach((t) => { if (t) votesOn[t] = (votesOn[t] || 0) + 1; });
+  const winEs = g.end ? (g.end.winner === "mafia" ? "Gana la mafia" : "Gana la ciudad") : "Partida sin terminar";
+  const winRu = g.end ? (g.end.winner === "mafia" ? "Победила мафия" : "Победил город") : "Партия не закончена";
+  const circles = [...new Set([...(g.talk || []).map((x) => x.circle), ...(g.history || []).map((h) => h.circle)])].sort((a, b) => a - b);
+  const date = new Date(g.created).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const cols = n <= 4 ? 2 : n <= 6 ? 3 : 4;
+  async function savePng() {
+    setSaving(true);
+    try {
+      const { toPng } = await import("./html-to-image.vendor.js");
+      const url = await toPng(frame.current, { pixelRatio: 2, backgroundColor: "#edf5ee" });
+      const a = document.createElement("a"); a.download = `mafia-${new Date(g.created).toISOString().slice(0, 10)}-${g.code}.png`; a.href = url; a.click();
+    } catch (e) { setErr("Картинка не сохранилась: " + e.message); }
+    setSaving(false);
+  }
+  function saveText() {
+    const a = document.createElement("a"); a.download = `mafia-${new Date(g.created).toISOString().slice(0, 10)}-${g.code}.txt`;
+    a.href = URL.createObjectURL(new Blob([gameText(g)], { type: "text/plain;charset=utf-8" })); a.click();
+  }
+  const stat = pl.map((p) => ({ p, s: (g.talk || []).filter((x) => x.who === p.id && x.kind === "speech").length, q: (g.talk || []).filter((x) => x.who === p.id && x.kind === "ask").length, a: (g.talk || []).filter((x) => x.who === p.id && x.kind === "answer").length }));
+  const td = { padding: "7px 10px", borderTop: `1px solid ${C.line}` };
+  const row = (label, val) => <div style={{ display: "flex", gap: 8, padding: "2px 0", fontSize: 15 }}><span style={{ minWidth: 160, color: C.inkSoft }}>{label}</span><b style={{ fontWeight: 600 }}>{val}</b></div>;
+  const pairs = (o) => { const by = {}; Object.entries(o || {}).forEach(([a, b]) => { if (b) (by[b] = by[b] || []).push(a); }); return Object.entries(by).map(([b, a]) => `${nm(b)} ← ${a.map(nm).join(", ")}`).join(" · "); };
+  return wrap(<>
+    <Block stripe={C.raspberry}>
+      <div style={{ fontSize: 22, fontWeight: 800 }}>Партия {fmtDate(g.created)}, {fmtTime(g.created)}{rec.finished ? `–${fmtTime(rec.finished)}` : ""}</div>
+      <div style={{ fontSize: 15, color: C.inkSoft, marginTop: 4 }}>{n} игроков · действий: {(g.history || []).length} · {winRu.toLowerCase()}{g.end && g.end.reason ? ` — ${g.end.reason.toLowerCase()}` : ""}{g.demo ? " · пробная" : ""}</div>
+    </Block>
+
+    <Block stripe={C.gold}>
+      <h2 style={h2}>Последний кадр</h2>
+      <div ref={frame} style={{ background: C.cream, borderRadius: 16, padding: 16, maxWidth: cols * 210 + 40 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div><div style={{ fontSize: 20, fontWeight: 800, color: C.ink }}>La Ciudad de los Sentidos · Mafia</div><div style={{ fontSize: 14, color: C.inkSoft }}>{date} · {n} jugadores</div></div>
+          <div style={{ textAlign: "right" }}><div lang="es" style={{ fontSize: 20, fontWeight: 800, color: g.end && g.end.winner === "mafia" ? RED : GREEN }}>{winEs}</div><div style={{ fontSize: 12.5, color: C.inkSoft }}>{winRu}</div></div>
+        </div>
+        <div className={`mf-host-grid mf-arch-grid`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 10 }}>
+          {pl.map((p, seat) => <PlayerCard key={p.id} identity={playerIdentity(p, seat)} name={playerName(p)} role={g.roles[p.id]} ghost={ghost(p.id)} dealt marks={(g.marks || {})[p.id] || []} votes={votesOn[p.id] || 0} />)}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+        <Btn style={{ width: "auto" }} disabled={saving} onClick={savePng}>{saving ? "Сохраняю…" : "⬇ Скачать картинку"}</Btn>
+        <Btn style={{ width: "auto" }} bg="#fff" color={C.goldDeep} onClick={saveText}>⬇ Скачать текст партии</Btn>
+      </div>
+      <details style={{ marginTop: 8 }}><summary style={{ fontSize: 13, color: C.inkSoft, cursor: "pointer" }}>Что значат значки</summary><div style={{ marginTop: 6 }}><Legend /></div></details>
+    </Block>
+
+    <Block stripe={C.goldDeep}>
+      <h2 style={h2}>Кто сколько говорил</h2>
+      <table style={{ borderCollapse: "collapse", fontSize: 15, width: "100%" }}>
+        <thead><tr>{["Игрок", "Роль", "Выступления", "Задал вопросов", "Ответил"].map((x) => <th key={x} style={{ textAlign: "left", padding: "6px 10px", fontSize: 13, color: C.inkSoft }}>{x}</th>)}</tr></thead>
+        <tbody>{stat.map(({ p, s, q, a }) => <tr key={p.id}><td style={{ ...td, fontWeight: 700 }}>{playerName(p)}</td><td style={td}>{ROLE_RU[g.roles[p.id]]}</td><td style={td}>{s}</td><td style={td}>{q}</td><td style={td}>{a}</td></tr>)}</tbody>
+      </table>
+    </Block>
+
+    <Block stripe={C.inkSoft}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <h2 style={{ ...h2, margin: 0 }}>Ход партии по кругам</h2>
+        <button onClick={() => setOpen(open.size ? new Set() : new Set(circles))} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 10px", fontFamily: SERIF, cursor: "pointer", color: C.ink }}>{open.size ? "Свернуть всё" : "Развернуть всё"}</button>
+      </div>
+      {circles.map((c) => {
+        const talk = (g.talk || []).filter((x) => x.circle === c), acts = (g.history || []).filter((h) => h.circle === c), on = open.has(c);
+        return (
+          <div key={c} style={{ borderTop: `1px solid ${C.line}`, marginTop: 8 }}>
+            <button onClick={() => setOpen((s) => { const x = new Set(s); x.has(c) ? x.delete(c) : x.add(c); return x; })} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", padding: "10px 0", fontWeight: 800, fontSize: 17, color: C.ink }}>
+              <span>{c === 1 ? "Круг 1 · визитки" : c === 2 ? "Круг 2 · «я не мафия»" : `Круг ${c}`}</span>
+              <span style={{ fontSize: 13.5, fontWeight: 500, color: C.inkSoft }}>фраз: {talk.length}{acts.length ? " · действие" : ""} {on ? "▲" : "▼"}</span>
+            </button>
+            {on && <div style={{ paddingBottom: 10 }}>
+              {!talk.length && <div style={{ fontSize: 14, color: C.inkSoft }}>Нажатых фраз нет — говорили своими словами.</div>}
+              {talk.map((x, i) => (
+                <div key={i} style={{ padding: "6px 0", borderTop: i ? `1px dashed ${C.line}` : "none", marginLeft: x.kind === "answer" ? 22 : 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: x.kind === "ask" ? BLUE : C.inkSoft }}>{x.kind === "ask" ? `${nm(x.who)} → ${nm(x.to)} · вопрос` : x.kind === "answer" ? `${nm(x.who)} → ${nm(x.to)} · ответ` : nm(x.who)}</div>
+                  <div lang="es" style={{ fontSize: 17, color: C.ink }}>{x.es || "(спросил вслух, ведущий отметил)"}</div>
+                  {x.ru && <div style={{ fontSize: 13, color: C.inkSoft }}>{x.ru}</div>}
+                </div>
+              ))}
+              {acts.map((h) => (
+                <div key={h.n} style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, background: "#f6faf6", border: `1px solid ${C.line}` }}>
+                  <div style={{ fontWeight: 800, marginBottom: 4 }}>Действие {h.n}</div>
+                  {row("Доктор защитил", h.protect ? nm(h.protect) : "—")}
+                  {row("Мафия стреляла в", h.shot ? nm(h.shot) : "—")}
+                  {row("Детектив стрелял в", h.susp ? nm(h.susp) : "—")}
+                  {Object.keys(h.votes || {}).length > 0 && row("Голоса города", pairs(h.votes) || "—")}
+                  {h.revote && row("Переголосование", pairs(h.revote.votes) || "—")}
+                  {Object.keys(h.guesses || {}).length > 0 && row("Догадки мирных", Object.entries(h.guesses).map(([a, b]) => `${nm(a)} думает на ${nm(b)}`).join(" · "))}
+                  {row("Город выбрал", h.cityChoice ? nm(h.cityChoice) : "никого")}
+                  {(h.eliminated || []).length > 0 && row("Выбыли", h.eliminated.map((x) => `${nm(x)} (${ROLE_RU[g.roles[x]]})`).join(", "))}
+                  {(h.caught || []).length > 0 && row("Поймана мафия", h.caught.map(nm).join(", "))}
+                </div>
+              ))}
+            </div>}
+          </div>
+        );
+      })}
+      <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>Записаны только фразы, нажатые на пультах. Сказанное своими словами не записывается.</div>
+    </Block>
+  </>);
+}
