@@ -136,10 +136,10 @@ export function secretTargets(g, pid) {
   if (role === "doctor") {
     const base = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
     const cyc = (g.docCycle || []).filter((x) => live.includes(x));
-    // вне очереди — только тот, кто попросил защиты (фраза на пульте или отметка ведущего), раз за круг защит (Оксана 05.12)
-    const req = (g.protectReq || []).filter((x) => base.includes(x));
-    let t = base.filter((x) => !cyc.includes(x) || (!g.docJoker && req.includes(x)));
-    if (g.lastProtect) t = t.filter((x) => x !== g.lastProtect); // никого два действия подряд
+    // по просьбе (не себе): вне очереди и даже два действия подряд, раз за круг; без просьбы — по кругу и не подряд (Оксана 05.12)
+    const req = (g.protectReq || []).filter((x) => base.includes(x) && x !== pid);
+    const byReq = (x) => req.includes(x) && (!cyc.includes(x) || !g.docJoker);
+    const t = base.filter((x) => (!cyc.includes(x) && x !== g.lastProtect) || byReq(x));
     if (t.length) return t;
     const nb = base.filter((x) => x !== g.lastProtect); // круг замкнуть нельзя — хотя бы не тот же подряд
     return nb.length ? nb : base;
