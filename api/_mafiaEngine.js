@@ -408,7 +408,7 @@ export function playerView(g, pid, inputs) {
     if (g.stage === "action" && g.roles[pid] && !isGhost(g, pid)) {
       view.voteTargets = voteOpen(g) ? voteTargets(g, pid) : [];
       view.secretTargets = secretTargets(g, pid);
-      if (g.roles[pid] === "doctor") view.protectReq = (g.protectReq || []).filter((x) => alive(g).includes(x));
+      if (g.roles[pid] === "doctor") view.helpReq = (g.protectReq || []).filter((x) => alive(g).includes(x));
       view.myAct = inputs[`act:${g.actionNo}:${pid}`] || null;
     }
     // две мафии: видят друг друга, чья очередь стрелять и что предложила напарница
