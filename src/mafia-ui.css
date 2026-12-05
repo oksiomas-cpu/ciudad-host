@@ -9,7 +9,7 @@
 }
 .mf-page *, .mf-page *::before, .mf-page *::after { box-sizing: border-box; }
 .mf-wrap { width: min(100%, 540px); margin: auto; min-width: 0; }
-.mf-host .mf-wrap { width: min(100%, 1140px); }
+.mf-host .mf-wrap { width: min(100%, 1600px); }
 .mf-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 12px 14px; margin: 0 0 11px; border: 1px solid #aebfb0;
@@ -123,3 +123,23 @@
 .mf-host-status button { background: transparent; border: 0; color: inherit; cursor: pointer; min-width: 32px; min-height: 32px; }
 .mf-host-portrait { flex-wrap: wrap; }
 @media (max-width: 380px) { .mf-header-controls { flex-wrap: wrap; justify-content: flex-end; max-width: 53%; } }
+
+/* Пульт ведущего в две колонки (Оксана 05.12): карты слева крупно и неподвижно, текст справа */
+.mf-host-cols { display: block; }
+@media (min-width: 900px) {
+  .mf-host-cols { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: 16px; align-items: start; }
+  .mf-host-left { position: sticky; top: 8px; max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .mf-host-left > div { margin-bottom: 0 !important; }
+  .mf-host-left .mf-host-grid { gap: 10px; }
+  .mf-host-n3 .mf-host-left .mf-host-grid, .mf-host-n4 .mf-host-left .mf-host-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mf-host-n5 .mf-host-left .mf-host-grid, .mf-host-n6 .mf-host-left .mf-host-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mf-host-n7 .mf-host-left .mf-host-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .mf-host-n7 .mf-host-left .mf-host-seat { padding: 8px 5px; }
+  .mf-host-n7 .mf-host-left .mf-avatar { --avatar-size: 58px; }
+  .mf-host-n7 .mf-host-left .mf-host-name { font-size: 17px !important; }
+  .mf-host-left .mf-host-seat { padding: 10px 8px; }
+  .mf-host-left .mf-avatar { --avatar-size: 76px; }
+  .mf-host-n5 .mf-host-left .mf-avatar, .mf-host-n6 .mf-host-left .mf-avatar { --avatar-size: 64px; }
+  .mf-host-left .mf-host-name { font-size: 19px !important; }
+  .mf-host-left .mf-host-role { font-size: 14px; }
+}
