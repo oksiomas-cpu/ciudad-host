@@ -298,6 +298,7 @@ export default function MafiaHost({ onBack }) {
     const nextId = h.circleDone ? null : h.order[h.speakerIdx + 1];
     const spAsk = sp && h.asks && h.asks[sp];
     now = <Script title={h.circleDone ? `Ronda ${h.circle}: ya han hablado todos` : `Ronda ${h.circle} · habla ${nm(sp)}`} ru={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(sp)}`}>
+      {h.circle === 1 && h.speakerIdx === 0 && !h.circleDone && <Say es="¡Bienvenidos a La Ciudad de los Sentidos! Hoy la ciudad no está tranquila: entre nosotros se esconde la mafia. Hablad, preguntad y escuchad con atención: solo así la ciudad puede descubrir quién miente." ru="Добро пожаловать в Город Чувств! Сегодня в городе неспокойно: среди нас прячется мафия. Говорите, спрашивайте и внимательно слушайте: только так город сможет узнать, кто лжёт." />}
       {h.speakerIdx === 0 && !h.circleDone && <Say es={intro.es} ru={intro.ru} />}
       <Line strong ru="Порядок выступления">Orden de intervención:</Line>
       <Order ids={h.order} cur={h.circleDone ? -1 : h.speakerIdx} done={idx} />
@@ -431,7 +432,9 @@ const chronicle = <>
 </>;
     now = <>
       {h.stage === "end" && <Block stripe={C.raspberry}><div style={{ textAlign: "center", fontSize: 26, fontWeight: 800 }}>{h.end.winner === "mafia" ? "🔫 Победила мафия" : "🏙 Победил город"}</div>
-        <Say es={`${h.end.winner === "mafia" ? "¡Ha ganado la mafia!" : "¡Ha ganado la ciudad!"} La mafia era: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} ru={`${h.end.winner === "mafia" ? "Победила мафия!" : "Победил город!"} Мафия: ${list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}.`} />
+        {(() => { const mf = Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"); const two = mf.length > 1;
+          return <Say es={`¡Se acabó la partida! ${h.end.winner === "mafia" ? "La mafia ha engañado a la ciudad: ¡ha ganado la mafia!" : "La ciudad ha descubierto a la mafia: ¡ha ganado la ciudad!"} ${two ? "Los de la mafia eran" : "La mafia era"}: ${list(mf)}.`}
+            ru={`Партия окончена! ${h.end.winner === "mafia" ? "Мафия обманула город: победила мафия!" : "Город раскрыл мафию: победил город!"} Мафия: ${list(mf)}.`} />; })()}
         <div style={{ textAlign: "center", fontSize: 16, marginTop: 4 }}>Мафия: <b>{list(Object.keys(h.roles).filter((x) => h.roles[x] === "mafia"))}</b>. {h.end.reason || ""}</div></Block>}
       <Script title={h.stage === "end" ? "Fin de la partida" : `Resultado de la acción ${h.actionNo}`} ru={h.stage === "end" ? "Конец партии · объяви" : `Итог действия ${h.actionNo} · объяви`}>
         {chronicle}
@@ -443,7 +446,7 @@ const chronicle = <>
           <Say es={`Ahora, ronda ${h.circle + 1}: hablamos y hacemos preguntas.`} ru={`Теперь круг ${h.circle + 1}: выступаем и задаём вопросы.`} />
           <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}><Bt es={`▶ Empezar la ronda ${h.circle + 1}`} ru={`Начать круг ${h.circle + 1}`} /></Btn>
         </>}
-        {h.stage === "end" && <><Say es="¡Gracias por jugar! En vuestra consola veis quién era quién y las palabras de la partida." ru="Спасибо за игру! В пульте у каждого — кто был кем и слова партии." /><Btn bg={C.raspberry} onClick={reset}><Bt es="Nueva partida" ru="Новая партия" /></Btn></>}
+        {h.stage === "end" && <><Say es="¡Gracias a todos por jugar y por hablar en español! En vuestra consola veis quién era quién y las palabras de la partida. ¡Hasta la próxima partida en La Ciudad de los Sentidos!" ru="Спасибо всем за игру и за то, что говорили по-испански! В пульте у каждого — кто был кем и слова партии. До следующей партии в Городе Чувств!" /><Btn bg={C.raspberry} onClick={reset}><Bt es="Nueva partida" ru="Новая партия" /></Btn></>}
       </Script>
     </>;
   }
