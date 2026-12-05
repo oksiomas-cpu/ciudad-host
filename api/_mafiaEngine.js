@@ -136,7 +136,9 @@ export function secretTargets(g, pid) {
   if (role === "doctor") {
     const base = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
     const cyc = (g.docCycle || []).filter((x) => live.includes(x));
-    let t = base.filter((x) => !cyc.includes(x) || !g.docJoker); // уже защищённые в этом круге — только вне очереди, раз за круг
+    // вне очереди — только тот, кто попросил защиты (фраза на пульте или отметка ведущего), раз за круг защит (Оксана 05.12)
+    const req = (g.protectReq || []).filter((x) => base.includes(x));
+    let t = base.filter((x) => !cyc.includes(x) || (!g.docJoker && req.includes(x)));
     if (g.lastProtect) t = t.filter((x) => x !== g.lastProtect); // никого два действия подряд
     if (t.length) return t;
     const nb = base.filter((x) => x !== g.lastProtect); // круг замкнуть нельзя — хотя бы не тот же подряд
@@ -323,6 +325,12 @@ function publicPlayers(g) {
   return g.players.map((p) => ({ id: p.id, name: p.name, ghost: isGhost(g, p.id), openMafia: isGhost(g, p.id) && g.roles[p.id] === "mafia" }));
 }
 
+// Просьбы о защите в текущем круге: ключи req:<круг>:<игрок> (Оксана 05.12)
+export function reqFor(g, inputs) {
+  const pref = `req:${g.circle}:`;
+  return Object.keys(inputs).filter((k) => k.startsWith(pref)).map((k) => k.slice(pref.length)).filter((x) => g.roles[x] && !isGhost(g, x));
+}
+
 function askFor(g, inputs) {
   const out = {};
   const pref = `ask:${g.circle}:`;
@@ -400,6 +408,7 @@ export function playerView(g, pid, inputs) {
     if (g.stage === "action" && g.roles[pid] && !isGhost(g, pid)) {
       view.voteTargets = voteOpen(g) ? voteTargets(g, pid) : [];
       view.secretTargets = secretTargets(g, pid);
+      if (g.roles[pid] === "doctor") view.protectReq = (g.protectReq || []).filter((x) => alive(g).includes(x));
       view.myAct = inputs[`act:${g.actionNo}:${pid}`] || null;
     }
     // две мафии: видят друг друга, чья очередь стрелять и что предложила напарница
@@ -490,6 +499,7 @@ export function hostView(g, inputs) {
     pending: pending(g, inputs),
     acts, revotes: rv, ghostPressed: gh,
     asks: g.stage === "circle" ? askFor(g, inputs) : {},
+    protectReq: g.stage === "circle" ? reqFor(g, inputs) : (g.protectReq || []),
     talk: talkFor(g, inputs),
     circleDone: circleDone(g),
     mafiaNeeds: MAFIA_NEEDS[g.size] || null,

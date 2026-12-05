@@ -54,6 +54,9 @@ async function getInputs(code) {
   Object.keys(o).forEach((k) => { try { o[k] = JSON.parse(o[k]); } catch (e) { /* строка */ } });
   return o;
 }
+async function delInput(code, field) {
+  await cmd(["HDEL", `${K(code)}:in`, field]);
+}
 async function putInput(code, field, value) {
   await cmd(["HSET", `${K(code)}:in`, field, JSON.stringify(value)]);
   await cmd(["EXPIRE", `${K(code)}:in`, String(TTL)]);
@@ -172,11 +175,25 @@ export default async function handler(req, res) {
       else if (action === "next") r = M.nextSpeaker(g);
       else if (action === "deal") r = M.deal(g);
       else if (action === "circle") r = M.nextCircle(g);
-      else if (action === "act_start") r = M.startAction(g);
+      else if (action === "act_start") { g.protectReq = M.reqFor(g, inputs); r = M.startAction(g); }
+      else if (action === "ask_for") {
+        // ведущий нажимает «спросил» за говорящего, если тот забыл (Оксана 05.12)
+        const sp = g.order[g.speakerIdx], to = String(body.to || "");
+        if (g.stage !== "circle" || g.circle < 2) r = { ok: false, error: "Вопросы — с круга 2" };
+        else if (!M.askTargets(g, sp, inputs).includes(to)) r = { ok: false, error: "Этого игрока сейчас спросить нельзя" };
+        else await putInput(code, `ask:${g.circle}:${sp}`, { to, qid: "", text: "", ru: "", byHost: true, t: Date.now() });
+      } else if (action === "req") {
+        // ведущий отмечает просьбу о защите, сказанную вслух; второе нажатие снимает отметку
+        const who = String(body.playerId || ""), f = `req:${g.circle}:${who}`;
+        if (g.stage !== "circle" || !g.roles[who]) r = { ok: false, error: "Отметить можно только во время круга" };
+        else if (inputs[f]) await delInput(code, f);
+        else await putInput(code, f, { byHost: true, t: Date.now() });
+      }
       else if (action === "close") r = M.closeAction(g, inputs, !!body.force);
       else if (action === "close_revote") r = M.closeRevote(g, inputs, !!body.force);
       else if (action !== "state") r = { ok: false, error: "Неизвестное действие" };
-      if (r.ok && action !== "state" && action !== "kick") {
+      if (action === "ask_for" || action === "req") inputs = await getInputs(code);
+      if (r.ok && action !== "state" && action !== "kick" && action !== "ask_for" && action !== "req") {
         await setGame(g);
         if (await botFill(g, inputs)) inputs = await getInputs(code);
       }
@@ -211,6 +228,8 @@ export default async function handler(req, res) {
       const inputs0 = await getInputs(code);
       r = M.checkSay(g, pid, inputs0, body);
       if (r.ok) await putInput(code, `say:${g.circle}:${pid}:${r.value.t}`, r.value);
+      // фраза «Doctor, protégeme…» — просьба о защите (Оксана 05.12)
+      if (r.ok && r.value.kind === "speech" && /prot[eé]geme/i.test(r.value.es)) await putInput(code, `req:${g.circle}:${pid}`, { t: Date.now() });
     } else if (action !== "state") r = { ok: false, error: "Неизвестное действие" };
 
     const inputs = await getInputs(code);
