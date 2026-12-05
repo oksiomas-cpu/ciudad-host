@@ -306,7 +306,21 @@ export default function MafiaHost({ onBack }) {
       {sp && h.circle >= 2 && (spAsk
         ? <Say es={`${nm(sp)} pregunta a ${nm(spAsk.to)}. ${nm(spAsk.to)}, contesta, por favor.`} ru={`${nm(sp)} спрашивает ${nm(spAsk.to)}. ${nm(spAsk.to)}, ответь, пожалуйста.`} />
         : <><Line ru={`${nm(sp)} ещё не выбрал(а), кого спросить. Если растерялся(лась) — скажи:`}>❓ {nm(sp)} todavía no ha elegido a quién preguntar. Si no sabe qué hacer, dile:</Line>
-          <Say es="Pulsa la tarjeta de un jugador, después el tema y la pregunta." ru="Нажми карточку игрока, потом тему и вопрос." /></>)}
+          <Say es="Pulsa la tarjeta de un jugador, después el tema y la pregunta." ru="Нажми карточку игрока, потом тему и вопрос." />
+          {/* Оксана 05.12: игрок спросил вслух и не нажал — ведущий нажимает за него, у спрошенного открываются подсказки */}
+          <Line ru={`${nm(sp)} спросил(а) вслух, но не нажал(а)? Нажми сама, кого спросили:`}>¿{nm(sp)} ha preguntado en voz alta y no ha pulsado? Pulsa tú a quién ha preguntado:</Line>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "4px 0 10px" }}>
+            {(() => { const others = h.order.filter((x) => x !== sp); const ans = Object.values(h.asks || {}).map((a) => a.to); const fresh = others.filter((x) => !ans.includes(x));
+              return (fresh.length ? fresh : others).map((id) => <button key={id} disabled={busy} onClick={() => cmd("ask_for", { to: id })} style={{ padding: "8px 14px", borderRadius: 10, border: `2px solid ${BLUE}`, background: "#fff", color: BLUE, fontSize: 16, fontWeight: 700, cursor: "pointer" }}>💬 {nm(id)}</button>); })()}
+          </div></>)}
+      {sp && h.circle >= 2 && <>
+        {/* Оксана 05.12: просьба о защите, сказанная вслух, — ведущий отмечает; доктор может защитить этого игрока вне очереди */}
+        <Line ru="Кто-то попросил доктора о защите вслух? Отметь его (ещё раз — снять):">🩺 ¿Alguien ha pedido protección al doctor en voz alta? Márcalo (otra vez — se quita):</Line>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "4px 0 10px" }}>
+          {h.alive.filter((x) => !ghost(x)).map((id) => { const on = (h.protectReq || []).includes(id);
+            return <button key={id} disabled={busy} onClick={() => cmd("req", { playerId: id })} style={{ padding: "8px 14px", borderRadius: 10, border: `2px solid ${GREEN}`, background: on ? GREEN : "#fff", color: on ? "#fff" : GREEN, fontSize: 16, fontWeight: 700, cursor: "pointer" }}>{on ? "✓ " : ""}{nm(id)}</button>; })}
+        </div>
+      </>}
       {!h.circleDone && <Btn bg={GREEN} disabled={busy} onClick={() => cmd("next")}>{nextId ? <Bt es={`${nm(sp)} ha terminado → habla ${nm(nextId)}`} ru={`${nm(sp)} закончил(а) → говорит ${nm(nextId)}`} /> : <Bt es={`${nm(sp)} ha terminado → se acaba la ronda`} ru={`${nm(sp)} закончил(а) → круг окончен`} />}</Btn>}
       {h.circleDone && h.circle === 1 && <>
         <Say es="Ya os habéis presentado todos. Ahora reparto los roles. Mirad vuestra consola: allí está vuestro rol. No se lo enseñéis a nadie y no lo digáis en voz alta." ru="Все представились. Сейчас раздаю роли. Посмотрите в пульт: там ваша роль. Никому её не показывайте и не говорите вслух." />
@@ -470,7 +484,7 @@ const chronicle = <>
             onKick={h.stage === "lobby" ? () => cmd("kick", { playerId: p.id }) : null} />
         ))}
       </div>
-      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}. Себя — когда захочет, кроме первого действия; никого два действия подряд.</div>}
+      {dealt && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 8 }}>🩺 Доктор в этом круге уже защитил: <b>{docCycle.length ? docCycle.map(nm).join(", ") : "никого"}</b>{h.docJoker ? " · вне очереди уже защищал" : ""}{(h.protectReq || []).length ? <> · просят защиты: <b>{h.protectReq.map(nm).join(", ")}</b></> : null}. Себя — кроме первого действия и не подряд; без просьбы никого два действия подряд; по просьбе — вне очереди и даже подряд, раз за круг.</div>}
       <details className="mf-host-legend" style={{ marginTop: 8 }}>
         <summary style={{ fontSize: 13, color: C.inkSoft, cursor: "pointer" }}>Что значат значки</summary>
         <div style={{ marginTop: 6 }}><Legend /></div>
