@@ -97,13 +97,7 @@ async function botFill(g, inputs) {
       if (opts.length) { await putInput(g.code, f, pick(opts)); changed = true; }
     }
   }
-  if (g.stage === "circle" && g.circle >= 2) {
-    const sp = g.order[g.speakerIdx];
-    if (sp && isBot(sp) && !inputs[`ask:${g.circle}:${sp}`]) {
-      const t = M.askTargets(g, sp, inputs);
-      if (t.length) { await putInput(g.code, `ask:${g.circle}:${sp}`, { to: pick(t), qid: "" }); changed = true; }
-    }
-  }
+  // Вопрос бота в круге сам не нажимается (Оксана 05.12): в пробной партии ведущий нажимает «кого спросили», как в живой игре
   return changed;
 }
 
@@ -180,7 +174,7 @@ export default async function handler(req, res) {
         // ведущий нажимает «спросил» за говорящего, если тот забыл (Оксана 05.12)
         const sp = g.order[g.speakerIdx], to = String(body.to || "");
         if (g.stage !== "circle" || g.circle < 2) r = { ok: false, error: "Вопросы — с круга 2" };
-        else if (!M.askTargets(g, sp, inputs).includes(to)) r = { ok: false, error: "Этого игрока сейчас спросить нельзя" };
+        else if (!M.askTargets(g, sp, Object.fromEntries(Object.entries(inputs).filter(([k]) => k !== `ask:${g.circle}:${sp}`))).includes(to)) r = { ok: false, error: "Этого игрока сейчас спросить нельзя" };
         else await putInput(code, `ask:${g.circle}:${sp}`, { to, qid: "", text: "", ru: "", byHost: true, t: Date.now() });
       } else if (action === "req") {
         // ведущий отмечает просьбу о защите, сказанную вслух; второе нажатие снимает отметку
