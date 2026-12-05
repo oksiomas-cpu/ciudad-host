@@ -232,20 +232,31 @@ export default function MafiaHost({ onBack }) {
     {ru && <div style={{ fontSize: 14, lineHeight: 1.4, color: "#5b6b62", marginTop: 4 }}>{ru}</div>}
   </div>;
   const ROLE_ES = { mafia: "mafia", doctor: "doctor", detective: "detective", civil: "ciudadano" };
-  const Line = ({ children, strong }) => <div style={{ fontSize: 16, lineHeight: 1.5, margin: "5px 0", fontWeight: strong ? 700 : 400, color: BLACK }}>{children}</div>;
+  // Сценарий целиком по-испански, русский мелко под ним (Оксана 05.12)
+  const Ru = ({ children }) => <div style={{ fontSize: 13, lineHeight: 1.35, fontWeight: 400, color: "#5b6b62", marginTop: 1 }}>{children}</div>;
+  const Line = ({ children, strong, ru }) => <div style={{ fontSize: 16, lineHeight: 1.5, margin: "5px 0", fontWeight: strong ? 700 : 400, color: BLACK }}><span lang="es">{children}</span>{ru && <Ru>{ru}</Ru>}</div>;
+  const Bt = ({ es, ru }) => <><span lang="es">{es}</span><span style={{ display: "block", fontSize: 12.5, fontWeight: 400, opacity: 0.85, marginTop: 2 }}>{ru}</span></>;
+  const ROLE_ES_CAP = { mafia: "Mafia", doctor: "Doctor", detective: "Detective", civil: "Ciudadano" };
+  const ROLE_TASK_ES = { mafia: "disparo", doctor: "protección", detective: "disparo del detective", civil: "sospecha secreta" };
+  const ROLE_HELP_ES = {
+    mafia: "pulsar la tarjeta del jugador al que dispara",
+    doctor: "pulsar la tarjeta del jugador al que protege",
+    detective: "pulsar la tarjeta del jugador al que dispara",
+    civil: "pulsar la tarjeta del jugador que cree que es de la mafia (sospecha secreta)",
+  };
   const Order = ({ ids, cur, done }) => <ol style={{ margin: "6px 0 4px", paddingLeft: 26, fontSize: 17, lineHeight: 1.6 }}>
     {ids.map((id, i) => {
       const ask = h.asks && h.asks[id];
       const st = i < done ? "✓" : i === cur ? "▶" : "";
       return <li key={id} style={{ fontWeight: i === cur ? 800 : 400, color: i < done ? "#6b7d73" : BLACK, background: i === cur ? "#e3f6ef" : "transparent", borderRadius: 6, padding: "0 6px" }}>
-        {st} {nm(id)}{ghost(id) ? " (выбыл, говорит без голоса)" : ""}{ask ? <span style={{ color: BLUE, fontWeight: 700 }}> — спросил(а) {nm(ask.to)}</span> : null}
+        {st} {nm(id)}{ghost(id) ? <> (fuera del juego: habla, pero no vota) <small style={{ color: "#5b6b62", fontWeight: 400 }}>выбыл, говорит без голоса</small></> : ""}{ask ? <span style={{ color: BLUE, fontWeight: 700 }}> — ha preguntado a {nm(ask.to)} <small style={{ fontWeight: 400 }}>· спросил(а)</small></span> : null}
       </li>;
     })}
   </ol>;
   // Заголовок этапа (Оксана 05.12): крупно по-испански, русский мелко под ним
   const Script = ({ title, ru, children }) => (
     <Block stripe={GREEN} style={{ border: `2px solid ${GREEN}` }}>
-      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: GREEN, textTransform: "uppercase" }}>🎙 Сценарий ведущего</div>
+      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: GREEN, textTransform: "uppercase" }}>🎙 Guion del narrador · сценарий ведущего</div>
       <div lang="es" style={{ fontSize: 24, fontWeight: 800, color: BLACK, margin: "4px 0 0", lineHeight: 1.2 }}>{title}</div>
       {ru && <div style={{ fontSize: 14, color: "#5b6b62", margin: "2px 0 6px" }}>{ru}</div>}
       {errBox}
@@ -261,9 +272,9 @@ export default function MafiaHost({ onBack }) {
     pl.forEach((p) => { tasks[p.id] = { text: "✓ вошёл(а)", ok: true }; });
     now = <Script title={`Entran los jugadores · ${n}`} ru={`Сбор игроков · вошли ${n}`}>
       <Say es={`¡Hola a todos! Abrid vuestra consola de jugador y escribid el código ${conn.code}.`} ru={`Всем привет! Откройте пульт игрока («Живая игра») и введите код ${conn.code}.`} />
-      <Line>Вошли: <b>{n ? list(pl.map((p) => p.id)) : "пока никого"}</b>. Нужно от 3 до 7 игроков.</Line>
-      <Line>Когда все вошли — нажми кнопку. Начнётся круг 1: каждый представится.</Line>
-      <Btn bg={GREEN} disabled={busy || !(n >= 3 && n <= 7)} onClick={() => cmd("start")}>{n >= 3 && n <= 7 ? "▶ Начать: круг 1 · визитки" : "Нужно от 3 до 7 игроков"}</Btn>
+      <Line ru={`Вошли: ${n ? list(pl.map((p) => p.id)) : "пока никого"}. Нужно от 3 до 7 игроков.`}>Han entrado: <b>{n ? list(pl.map((p) => p.id)) : "todavía nadie"}</b>. Hacen falta de 3 a 7 jugadores.</Line>
+      <Line ru="Когда все вошли — нажми кнопку. Начнётся круг 1: каждый представится.">Cuando hayan entrado todos, pulsa el botón. Empieza la ronda 1: cada uno se presenta.</Line>
+      <Btn bg={GREEN} disabled={busy || !(n >= 3 && n <= 7)} onClick={() => cmd("start")}>{n >= 3 && n <= 7 ? <Bt es="▶ Empezar: ronda 1 · presentaciones" ru="Начать: круг 1 · визитки" /> : <Bt es="Hacen falta de 3 a 7 jugadores" ru="Нужно от 3 до 7 игроков" />}</Btn>
     </Script>;
   } else if (h.stage === "circle") {
     const idx = h.circleDone ? h.order.length : h.speakerIdx;
@@ -288,21 +299,21 @@ export default function MafiaHost({ onBack }) {
     const spAsk = sp && h.asks && h.asks[sp];
     now = <Script title={h.circleDone ? `Ronda ${h.circle}: ya han hablado todos` : `Ronda ${h.circle} · habla ${nm(sp)}`} ru={h.circleDone ? `Круг ${h.circle}: все выступили` : `Круг ${h.circle} · говорит ${nm(sp)}`}>
       {h.speakerIdx === 0 && !h.circleDone && <Say es={intro.es} ru={intro.ru} />}
-      <Line strong>Порядок выступления:</Line>
+      <Line strong ru="Порядок выступления">Orden de intervención:</Line>
       <Order ids={h.order} cur={h.circleDone ? -1 : h.speakerIdx} done={idx} />
       {sp && <Say es={`${nm(sp)}, te toca.${h.circle >= 2 ? " Después, haz tu pregunta." : ""}`} ru={`${nm(sp)}, твоя очередь.${h.circle >= 2 ? " Потом задай свой вопрос." : ""}`} />}
       {sp && h.circle >= 2 && (spAsk
         ? <Say es={`${nm(sp)} pregunta a ${nm(spAsk.to)}. ${nm(spAsk.to)}, contesta, por favor.`} ru={`${nm(sp)} спрашивает ${nm(spAsk.to)}. ${nm(spAsk.to)}, ответь, пожалуйста.`} />
-        : <><Line>❓ {nm(sp)} ещё не выбрал(а), кого спросить. Если растерялся(лась) — скажи:</Line>
+        : <><Line ru={`${nm(sp)} ещё не выбрал(а), кого спросить. Если растерялся(лась) — скажи:`}>❓ {nm(sp)} todavía no ha elegido a quién preguntar. Si no sabe qué hacer, dile:</Line>
           <Say es="Pulsa la tarjeta de un jugador, después el tema y la pregunta." ru="Нажми карточку игрока, потом тему и вопрос." /></>)}
-      {!h.circleDone && <Btn bg={GREEN} disabled={busy} onClick={() => cmd("next")}>{nextId ? `${nm(sp)} закончил(а) → говорит ${nm(nextId)}` : `${nm(sp)} закончил(а) → круг окончен`}</Btn>}
+      {!h.circleDone && <Btn bg={GREEN} disabled={busy} onClick={() => cmd("next")}>{nextId ? <Bt es={`${nm(sp)} ha terminado → habla ${nm(nextId)}`} ru={`${nm(sp)} закончил(а) → говорит ${nm(nextId)}`} /> : <Bt es={`${nm(sp)} ha terminado → se acaba la ronda`} ru={`${nm(sp)} закончил(а) → круг окончен`} />}</Btn>}
       {h.circleDone && h.circle === 1 && <>
         <Say es="Ya os habéis presentado todos. Ahora reparto los roles. Mirad vuestra consola: allí está vuestro rol. No se lo enseñéis a nadie y no lo digáis en voz alta." ru="Все представились. Сейчас раздаю роли. Посмотрите в пульт: там ваша роль. Никому её не показывайте и не говорите вслух." />
-        <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("deal")}>🎲 Раздать роли</Btn>
+        <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("deal")}><Bt es="🎲 Repartir los roles" ru="Раздать роли" /></Btn>
       </>}
       {h.circleDone && h.circle >= 2 && <>
         <Say es={`Ya habéis hablado todos. Ahora viene la acción ${h.actionNo + 1}. Todos miramos la consola y pulsamos en secreto. No digáis qué habéis pulsado.`} ru={`Все выступили. Сейчас действие ${h.actionNo + 1}. Все смотрим в пульт и тайно нажимаем. Не говорите, что нажали.`} />
-        <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("act_start")}>👁 Начать действие {h.actionNo + 1} — глаза в пульт</Btn>
+        <Btn bg={C.raspberry} disabled={busy} onClick={() => cmd("act_start")}><Bt es={`👁 Empezar la acción ${h.actionNo + 1} · ojos en la consola`} ru={`Начать действие ${h.actionNo + 1} — глаза в пульт`} /></Btn>
       </>}
     </Script>;
   } else if (h.stage === "roles") {
@@ -310,9 +321,9 @@ export default function MafiaHost({ onBack }) {
     pl.forEach((p) => { tasks[p.id] = { text: "смотрит свою роль в пульте", wait: true }; });
     now = <Script title="Reparto de roles" ru="Роли розданы">
       <Say es={`Ya tenéis los roles. Cada uno mira su consola en secreto. No digáis vuestro rol ni lo enseñéis.${by("mafia").length > 1 ? " Hay dos miembros de la mafia y se conocen." : ""} Si olvidáis vuestro rol, pulsad el botón de arriba.`} ru={`Роли розданы. Каждый тайно смотрит в пульт. Не говорите свою роль и не показывайте её.${by("mafia").length > 1 ? " Мафий двое, они знают друг друга." : ""} Если забыли роль — кнопка «Моя роль» вверху.`} />
-      <Line>Только для тебя: мафия — <b>{list(by("mafia"))}</b>; доктор — <b>{list(by("doctor"))}</b>; детектив — <b>{list(by("detective"))}</b>{by("civil").length ? <>; мирные — <b>{list(by("civil"))}</b></> : null}.</Line>
+      <Line ru="Только для тебя, вслух не читать: мафия, доктор, детектив, мирные">🔒 Solo para ti: mafia — <b>{list(by("mafia"))}</b>; doctor — <b>{list(by("doctor"))}</b>; detective — <b>{list(by("detective"))}</b>{by("civil").length ? <>; ciudadanos — <b>{list(by("civil"))}</b></> : null}.</Line>
       <Say es="Ahora, segunda ronda: cada uno dice por qué no es de la mafia y hace una pregunta." ru="Теперь второй круг: каждый говорит, почему он не мафия, и задаёт вопрос." />
-      <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}>▶ Начать круг 2 · «Я не мафия»</Btn>
+      <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}><Bt es="▶ Empezar la ronda 2 · «No soy de la mafia»" ru="Начать круг 2 · «Я не мафия»" /></Btn>
     </Script>;
   } else if (h.stage === "action" || h.stage === "revote") {
     const live = h.alive, done = live.length - h.pending.length;
@@ -331,26 +342,28 @@ export default function MafiaHost({ onBack }) {
           ? <Say es={`Acción ${h.actionNo}. Primero, el voto de la ciudad: pulsad la tarjeta de quien creéis que es de la mafia. Después, el movimiento secreto de vuestro rol. Pulsad en silencio.`} ru={`Действие ${h.actionNo}. Сначала голос города: нажмите того, кого считаете мафией. Потом — тайный ход вашей роли. Нажимайте молча.`} />
           : <Say es="Acción 1. En la primera acción no hay votación: solo el movimiento secreto de vuestro rol. Pulsad en silencio." ru="Действие 1. В первом действии голосования нет: только тайный ход вашей роли. Нажимайте молча." />)
         : <Say es={`Hay empate entre ${h.revote.candidates.map(nm).join(" y ")}. Cada uno dice una frase para defenderse. Después votáis otra vez en la consola: ¿quién recibe la marca?`} ru={`Ничья между ${h.revote.candidates.map(nm).join(" и ")}. Каждый из них говорит одну фразу в свою защиту. Потом все снова голосуют в пульте: кто получит метку?`} />}
-      <div style={{ fontSize: 30, fontWeight: 800, margin: "4px 0" }}>✅ {done} из {live.length}</div>
+      <div style={{ fontSize: 30, fontWeight: 800, margin: "4px 0" }}>✅ {done} de {live.length} <span style={{ fontSize: 14, fontWeight: 400, color: "#5b6b62" }}>нажали {done} из {live.length}</span></div>
       {h.stage === "action" && <div style={{ fontSize: 15.5, lineHeight: 1.6, margin: "4px 0 6px" }}>
         {Object.keys(h.roles).filter((id) => live.includes(id) && !ghost(id)).map((id) => {
           const r = h.roles[id], a = h.acts && h.acts[id];
-          return <div key={id}><b>{ROLE[r].name}</b> {nm(id)}: {a ? <>{a.vote ? <>голос → <b>{nm(a.vote)}</b>; </> : null}{r === "mafia" && mafsAlive.length > 1 && h.mafiaShooter !== id ? "предлагает цель" : ROLE_TASK[r]} → <b>{nm(a.target)}</b> ✅</> : <span style={{ color: RED, fontWeight: 700 }}>ещё не нажал(а)</span>}</div>;
+          const prop = r === "mafia" && mafsAlive.length > 1 && h.mafiaShooter !== id;
+          return <div key={id} style={{ marginBottom: 2 }}><span lang="es"><b>{ROLE_ES_CAP[r]}</b> {nm(id)}: {a ? <>{a.vote ? <>voto → <b>{nm(a.vote)}</b>; </> : null}{prop ? "propone un objetivo" : ROLE_TASK_ES[r]} → <b>{nm(a.target)}</b> ✅</> : <span style={{ color: RED, fontWeight: 700 }}>todavía no ha pulsado</span>}</span>
+            <Ru>{ROLE[r].name} {nm(id)}: {a ? <>{a.vote ? `голос → ${nm(a.vote)}; ` : ""}{prop ? "предлагает цель" : ROLE_TASK[r]} → {nm(a.target)}</> : "ещё не нажал(а)"}</Ru></div>;
         })}
       </div>}
-      {h.stage === "action" && mafsAlive.length > 1 && h.mafiaShooter && <Line>🔫 Сейчас стреляет <b>{nm(h.mafiaShooter)}</b>, вторая мафия только предлагает цель.</Line>}
-      {h.stage === "action" && !mafsAlive.some((x) => h.acts && h.acts[x]) && <Line strong><span style={{ color: RED }}>⏳ Ждём мафию: без выстрела действие не закрыть.</span></Line>}
+      {h.stage === "action" && mafsAlive.length > 1 && h.mafiaShooter && <Line ru={`Сейчас стреляет ${nm(h.mafiaShooter)}, вторая мафия только предлагает цель.`}>🔫 Ahora dispara <b>{nm(h.mafiaShooter)}</b>; la otra mafia solo propone un objetivo.</Line>}
+      {h.stage === "action" && !mafsAlive.some((x) => h.acts && h.acts[x]) && <Line strong ru="Ждём мафию: без выстрела действие не закрыть."><span style={{ color: RED }}>⏳ Esperamos a la mafia: sin disparo no se puede cerrar la acción.</span></Line>}
       {waitIds.length > 0 && <div style={{ background: "#fff4d6", borderRadius: 10, padding: "8px 12px", margin: "8px 0" }}>
-        <Line strong>Ещё не нажали: {list(waitIds)}</Line>
+        <Line strong ru={`Ещё не нажали: ${list(waitIds)}`}>Todavía no han pulsado: {list(waitIds)}</Line>
         {waitIds.map((id) => <div key={id}>
           <Say es={h.stage === "revote" ? `${nm(id)}, mira tu consola y pulsa la tarjeta de uno de los dos jugadores.` : `${nm(id)}, mira tu consola: ${voteOn ? "primero el voto, después tu movimiento secreto" : "pulsa tu movimiento secreto"}. Las tarjetas están abajo.`}
             ru={h.stage === "revote" ? `${nm(id)}, посмотри в пульт и нажми одного из двух игроков.` : `${nm(id)}, посмотри в пульт: ${voteOn ? "сначала голос, потом твой тайный ход" : "нажми свой тайный ход"}. Карточки внизу.`} />
-          {h.stage !== "revote" && <Line>Только для тебя: {nm(id)} — {ROLE[h.roles[id]].name.toLowerCase()}, ему нужно {ROLE_HELP[h.roles[id]]}.</Line>}
+          {h.stage !== "revote" && <Line ru={`Только для тебя: ${nm(id)} — ${ROLE[h.roles[id]].name.toLowerCase()}, ему нужно ${ROLE_HELP[h.roles[id]]}.`}>🔒 Solo para ti: el rol de {nm(id)} es {ROLE_ES[h.roles[id]]}; tiene que {ROLE_HELP_ES[h.roles[id]]}.</Line>}
         </div>)}
       </div>}
-      {waitIds.length === 0 && <Line strong>Все нажали — подсчитывай итог.</Line>}
-      <Btn bg={GREEN} disabled={busy || h.pending.length > 0} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote")}>Подсчитать итог</Btn>
-      <Btn bg="#fff" color={C.ink} style={{ border: `1.5px solid ${C.line}`, fontSize: 14 }} disabled={busy} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote", { force: true })}>Закрыть принудительно (обрыв связи)</Btn>
+      {waitIds.length === 0 && <Line strong ru="Все нажали — подсчитывай итог.">Ya han pulsado todos: calcula el resultado.</Line>}
+      <Btn bg={GREEN} disabled={busy || h.pending.length > 0} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote")}><Bt es="Calcular el resultado" ru="Подсчитать итог" /></Btn>
+      <Btn bg="#fff" color={C.ink} style={{ border: `1.5px solid ${C.line}`, fontSize: 14 }} disabled={busy} onClick={() => cmd(h.stage === "action" ? "close" : "close_revote", { force: true })}><Bt es="Cerrar a la fuerza (si se corta la conexión)" ru="Закрыть принудительно (обрыв связи)" /></Btn>
     </Script>;
   } else if (h.stage === "result" || h.stage === "end") {
     const res = h.result;
@@ -412,8 +425,8 @@ ru: `Сейчас за столом: ${stand.map((id) => `${nm(id)} — ${ruStan
 es: `¡Cuidado, ${nm(id)}! Ya tienes dos disparos: con uno más quedas fuera del juego.`,
 ru: `Осторожно, ${nm(id)}! У тебя уже два выстрела: ещё один — и ты выбываешь.` }));
 const chronicle = <>
-<div style={{ margin: "6px 0 10px", padding: "8px 12px", borderRadius: 10, background: "#f1f4f1", fontSize: 15, color: BLACK }}>🔒 Только для тебя, вслух не читать: мафия стреляла в <b style={{ color: RED }}>{X.shot ? nm(X.shot) : "—"}</b> · детектив стрелял в <b>{X.susp ? nm(X.susp) : "—"}</b> · доктор защитил <b style={{ color: GREEN }}>{X.protect ? nm(X.protect) : "—"}</b></div>
-<Line>📰 Читай по строчкам, пока игроки рассматривают метки на своих картах:</Line>
+<div style={{ margin: "6px 0 10px", padding: "8px 12px", borderRadius: 10, background: "#f1f4f1", fontSize: 15, color: BLACK }}><span lang="es">🔒 Solo para ti, no lo leas en voz alta: la mafia ha disparado a <b style={{ color: RED }}>{X.shot ? nm(X.shot) : "—"}</b> · el detective ha disparado a <b>{X.susp ? nm(X.susp) : "—"}</b> · el doctor ha protegido a <b style={{ color: GREEN }}>{X.protect ? nm(X.protect) : "—"}</b></span><Ru>Только для тебя, вслух не читать: мафия стреляла в {X.shot ? nm(X.shot) : "—"} · детектив стрелял в {X.susp ? nm(X.susp) : "—"} · доктор защитил {X.protect ? nm(X.protect) : "—"}</Ru></div>
+<Line ru="Читай по строчкам, пока игроки рассматривают метки на своих картах:">📰 Lee línea por línea mientras los jugadores miran las marcas de sus cartas:</Line>
 {chron.map((c, i) => <Say key={"ch" + i} es={c.es} ru={c.ru} />)}
 </>;
     now = <>
@@ -428,9 +441,9 @@ const chronicle = <>
         <Say es="Mirad vuestra consola: allí veis qué os ha pasado a cada uno." ru="Посмотрите в пульт: там видно, что случилось с каждым из вас." />
         {h.stage === "result" && <>
           <Say es={`Ahora, ronda ${h.circle + 1}: hablamos y hacemos preguntas.`} ru={`Теперь круг ${h.circle + 1}: выступаем и задаём вопросы.`} />
-          <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}>▶ Начать круг {h.circle + 1}</Btn>
+          <Btn bg={GREEN} disabled={busy} onClick={() => cmd("circle")}><Bt es={`▶ Empezar la ronda ${h.circle + 1}`} ru={`Начать круг ${h.circle + 1}`} /></Btn>
         </>}
-        {h.stage === "end" && <><Say es="¡Gracias por jugar! En vuestra consola veis quién era quién y las palabras de la partida." ru="Спасибо за игру! В пульте у каждого — кто был кем и слова партии." /><Btn bg={C.raspberry} onClick={reset}>Новая партия</Btn></>}
+        {h.stage === "end" && <><Say es="¡Gracias por jugar! En vuestra consola veis quién era quién y las palabras de la partida." ru="Спасибо за игру! В пульте у каждого — кто был кем и слова партии." /><Btn bg={C.raspberry} onClick={reset}><Bt es="Nueva partida" ru="Новая партия" /></Btn></>}
       </Script>
     </>;
   }
