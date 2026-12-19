@@ -135,6 +135,8 @@ export function secretTargets(g, pid) {
   if (role === "detective") return live.filter((x) => x !== pid);
   if (role === "doctor") {
     const base = g.actionNo >= 2 ? live : live.filter((x) => x !== pid);
+    // с 4-го действия доктор свободен: любой живой, включая себя, и повтор подряд можно (Оксана 19.12)
+    if (g.actionNo >= 4) return base;
     const cyc = (g.docCycle || []).filter((x) => live.includes(x));
     // по просьбе (не себе): вне очереди и даже два действия подряд, раз за круг; без просьбы — по кругу и не подряд (Оксана 05.12)
     const req = (g.protectReq || []).filter((x) => base.includes(x) && x !== pid);
